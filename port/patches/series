@@ -196,3 +196,4 @@
 2110-rsx-stall-accounting-the-time-spent-on-new-programs-.patch
 2113-Vulkan-pipelines.list-is-cleaned-at-start-and-unused.patch
 3042-cellSaveData-AutoSave2-passes-AutoSave-the-game-s-po.patch
+2114-Vulkan-on-Snapdragon-Dozen-over-Qualcomm-s-own-driver.patch

@@ -21,6 +21,10 @@ program and folder that build it. Until a release that calls itself playable
   the Intel crash fix still waiting for its reporter (#208).
 
 ### Fixed
+- Windows on Snapdragon laptops (Adreno GPUs) no longer freeze on the Select Character screen (#233). Qualcomm's
+  own Vulkan driver never finished the frames that draw the character models; the game now uses Microsoft's Vulkan
+  over Direct3D 12 for the same GPU there, which a tester played level 1 on at 60 fps (patch 2114). Anti-aliasing
+  (MLAA) cannot run in that mode, so its row is greyed. `PS3RECOMP_VK_QUALCOMM_NATIVE=1` keeps Qualcomm's driver.
 - A build stopped or cut by a crash or a power failure while it translates the game's code no longer leaves half of
   that code behind: it is written beside the old one and moved in only when complete, after it is safely on the
   disk. `tools/lift.sh` and `tools/build.sh` run by hand now take as many jobs as the first build does (from free

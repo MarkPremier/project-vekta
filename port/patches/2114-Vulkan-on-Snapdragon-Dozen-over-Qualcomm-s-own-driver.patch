@@ -1,0 +1,234 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Tue, 15 Dec 2026 05:00:00 +0000
+Subject: [PATCH] Vulkan: on Snapdragon, Dozen over Qualcomm's own driver; MLAA
+ greyed when its build fails
+
+Symptom (#233): on a Windows 11 on ARM laptop (Snapdragon, Adreno X1-45,
+Qualcomm's Vulkan driver 512.863.0 of February 2026) the game froze on the
+Select Character screen, every time. The logs of 4 runs say the same:
+"GPU has not finished for N s (batch slot)" up to 146 s, no lost device,
+no driver reset in the Windows log. It starts on the first frame that
+draws the character models; one run stopped on a single synchronous batch
+of one pass with 2 draws, whose vertex program had just finished with
+other fragment programs. The same programs draw on NVIDIA and Mesa.
+
+The tester set PS3RECOMP_VK_DEVICE=1, Microsoft's Vulkan over Direct3D 12
+for the same GPU (Mesa's Dozen, driver id 23), and played level 1 at about
+60 fps; device 0 (Qualcomm's driver, id 8) still froze in the same
+session's A/B.
+
+Now the device pick (rsx_vk_device_pick.h, pure, host-tested) keeps its
+rank (discrete, integrated, virtual, other, CPU), and when the device it
+picks is Qualcomm's own driver and a usable Dozen device for the same GPU
+(same device id; Dozen reports its own vendor id) is there, it takes
+that one and says so in the
+log. PS3RECOMP_VK_QUALCOMM_NATIVE=1 keeps Qualcomm's driver (to try a new
+release); PS3RECOMP_VK_DEVICE still wins over both.
+
+On Dozen the MLAA compute pipeline does not build ("the MLAA pass: failed
+in 442 ms"). rsx_vulkan_mlaa_available now also says 0 once that build
+failed, so the PC screen greys the Anti-aliasing row as it does for #129.
+---
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -75,6 +75,7 @@
+ #include "rsx_vk_pcache_lock.h"   /* builds vs the pipelines.bin saver (2107) */
+ #include "rsx_vk_pcache_saved.h"  /* the saver skips a blob the file already holds (2108) */
+ #include "rsx_vk_driver.h"   /* the GPU and driver lines at start (2082) */
++#include "rsx_vk_device_pick.h"   /* which device: the rank, and Dozen over Qualcomm's driver (2114, #233) */
+ #include "rsx_vk_breadcrumbs.h"   /* the last things given to the GPU (2084) */
+ #include "rsx_vk_gpu_wait.h"   /* fence waits in steps that say when they take long (2085) */
+ #include "rsx_vk_disk_cache.h"   /* the caches' folder, file replace, pipelines.bin header (2099) */
+@@ -653,18 +654,9 @@
+ /* ---------------------------------------------------------------------------
+  * Device selection: PS3RECOMP_VK_DEVICE if set, else the first discrete GPU,
+  * else integrated, else anything that is not a CPU rasteriser, else whatever
+- * is there (llvmpipe/lavapipe on a GPU-less CI runner).
++ * is there (llvmpipe/lavapipe on a GPU-less CI runner); on Windows on
++ * Snapdragon, Dozen over Qualcomm's own driver (rsx_vk_device_pick.h, 2114).
+  * -------------------------------------------------------------------------*/
+-static int vk_device_rank(VkPhysicalDeviceType t)
+-{
+-    switch (t) {
+-    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:   return 4;
+-    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return 3;
+-    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:    return 2;
+-    case VK_PHYSICAL_DEVICE_TYPE_CPU:            return 0;
+-    default:                                     return 1;
+-    }
+-}
+ 
+ static int vk_find_graphics_queue(VkPhysicalDevice pd, u32* family)
+ {
+@@ -887,6 +879,20 @@
+                conf.subminor, conf.patch);
+ }
+ 
++/* VkPhysicalDeviceDriverProperties::driverID of one device, 0 when it does not say (as vk_log_driver reads it). */
++static u32 vk_device_driver_id(VkPhysicalDevice pd, const VkPhysicalDeviceProperties* p)
++{
++    PFN_vkGetPhysicalDeviceProperties2 gp2 = s_inst_api >= VK_API_VERSION_1_1 && p->apiVersion >= VK_API_VERSION_1_1
++        ? (PFN_vkGetPhysicalDeviceProperties2)pvkGetInstanceProcAddr(s_vk.instance, "vkGetPhysicalDeviceProperties2")
++        : NULL;
++    if (!gp2 || (p->apiVersion < VK_API_VERSION_1_2 &&
++                 !vk_has_device_extension(pd, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME))) return 0;
++    VkPhysicalDeviceDriverProperties dp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES };
++    VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &dp };
++    gp2(pd, &p2);
++    return (u32)dp.driverID;
++}
++
+ static int vk_pick_device(void)
+ {
+     u32 n = 0;
+@@ -896,8 +902,10 @@
+     VkPhysicalDevice devs[16];
+     VK_CHECK(pvkEnumeratePhysicalDevices(s_vk.instance, &n, devs), "vkEnumeratePhysicalDevices");
+ 
+-    int best = -1, best_rank = -1;
++    int best = -1;
+     const char* forced = getenv("PS3RECOMP_VK_DEVICE");
++    if (forced && !*forced) forced = NULL;
++    rsx_vk_device_info info[16];
+     for (u32 i = 0; i < n; i++) {
+         VkPhysicalDeviceProperties p;
+         pvkGetPhysicalDeviceProperties(devs[i], &p);
+@@ -905,18 +913,22 @@
+         int usable = vk_find_graphics_queue(devs[i], &fam) == 0 &&
+                      (!s_vk.windowed ||
+                       vk_has_device_extension(devs[i], VK_KHR_SWAPCHAIN_EXTENSION_NAME));
++        info[i] = (rsx_vk_device_info){ (uint32_t)p.deviceType, p.vendorID, p.deviceID,
++                                        vk_device_driver_id(devs[i], &p), usable };
+         VK_LOG("device %u: %s (type %d, api %u.%u.%u)%s\n", i, p.deviceName,
+                (int)p.deviceType, VK_API_VERSION_MAJOR(p.apiVersion),
+                VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion),
+                usable ? "" : (s_vk.windowed ? " -- cannot present to the window"
+                                             : " -- no graphics queue"));
+-        if (!usable) continue;
+-        if (forced) {
+-            if ((u32)atoi(forced) == i) { best = (int)i; break; }
+-            continue;
+-        }
+-        int rank = vk_device_rank(p.deviceType);
+-        if (rank > best_rank) { best = (int)i; best_rank = rank; }
++        if (usable && forced && (u32)atoi(forced) == i) best = (int)i;
++    }
++    if (!forced) {
++        const char* keep = getenv("PS3RECOMP_VK_QUALCOMM_NATIVE");
++        int swapped = 0;
++        best = rsx_vk_device_pick(info, n, keep && *keep && *keep != '0', &swapped);
++        if (swapped)
++            VK_LOG("Qualcomm's Vulkan driver never finishes some of this title's frames (#233): using Microsoft's "
++                   "Vulkan over Direct3D 12 for the same GPU instead (PS3RECOMP_VK_QUALCOMM_NATIVE=1 keeps it)\n");
+     }
+     if (best < 0) {
+         if (forced) VK_LOG("PS3RECOMP_VK_DEVICE=%s is not a usable device\n", forced);
+@@ -4639,6 +4651,8 @@
+     const char* d = vk_cache_dir();
+     if (d) snprintf(path, n, "%s/mlaa-compile.pending", d); else if (n) path[0] = 0;
+ }
++/* 1 once the MLAA pipeline's build failed (Dozen, #233: its compile returns an error): the PC screen greys the row. */
++static int s_mlaa_build_failed;
+ static int vk_mlaa_build_wanted(void)
+ {
+     static int wanted = -1;
+@@ -4969,7 +4983,7 @@
+         const VkResult r = vk_create_post_pipeline(&pci, &s_mlaa.pipe, "MLAA");
+         vk_mlaa_marker_set(0);
+         pvkDestroyShaderModule(s_vk.device, mod, NULL);
+-        if (r != VK_SUCCESS) return -1;
++        if (r != VK_SUCCESS) { s_mlaa_build_failed = 1; return -1; }
+     } else {
+         VK_LOG("the MLAA pass: not built; the glow and motion blur still run\n");
+     }
+@@ -5488,8 +5502,9 @@
+         return r / 8 != 0;
+     return s_tm.ok;
+ }
+-/* 0 when the MLAA pass is not built (vk_mlaa_build_wanted, #129); 1 before the device is up. */
+-int rsx_vulkan_mlaa_available(void) { return !s_vk.device || vk_mlaa_build_wanted(); }
++/* 0 when the MLAA pass is not built (vk_mlaa_build_wanted, #129) or its build failed (#233); 1 before the device
++ * is up. */
++int rsx_vulkan_mlaa_available(void) { return !s_vk.device || (vk_mlaa_build_wanted() && !s_mlaa_build_failed); }
+ 
+ static int vk_eng_depth_readback(void* user, u32 depth, u32 x, u32 y, u32 w, u32 h,
+                                  float* out, u32 out_pitch);
+--- /dev/null
++++ b/libs/video/rsx_vk_device_pick.h
+@@ -0,0 +1,75 @@
++/*
++ * ps3recomp - which Vulkan device the backend uses (patch 2114, Project Vekta #233). Pure functions, no Vulkan
++ * headers, so the host tests build them without a GPU (tools/tests/test_vk_device_pick.c in the port).
++ *
++ * The rank is the one the backend always used: the first discrete GPU, else integrated, else virtual, else anything
++ * that is not a CPU rasteriser, else a CPU rasteriser (llvmpipe/lavapipe on a GPU-less CI runner).
++ *
++ * One exception, for Windows on Snapdragon: Qualcomm's own Vulkan driver for the Adreno X1 (driver id 8,
++ * VK_DRIVER_ID_QUALCOMM_PROPRIETARY; 512.863.0, February 2026) never finishes the frames that draw Killzone HD's
++ * character models (the Select Character screen, a level's first frame): the fence waits for minutes, with no lost
++ * device and no driver reset. Microsoft's Vulkan layer over Direct3D 12 for the same GPU (Mesa's Dozen, driver id
++ * 23, VK_DRIVER_ID_MESA_DOZEN) draws them, and a tester played level 1 at 60 fps on it. So when the device the rank
++ * picks is Qualcomm's driver and a usable Dozen device for the same GPU is there, that one is used. "The same GPU" is
++ * the same device id: Dozen reports its own vendor id (0x4D4F4351 on the tester's laptop, not Qualcomm's 0x5143) and
++ * the adapter's device id (0x37314430 for both there); Microsoft's Basic Render Driver has another one. keep_native (PS3RECOMP_VK_QUALCOMM_NATIVE=1) keeps Qualcomm's driver, to try a new release.
++ */
++#ifndef PS3RECOMP_RSX_VK_DEVICE_PICK_H
++#define PS3RECOMP_RSX_VK_DEVICE_PICK_H
++
++#include <stdint.h>
++
++#define RSX_VK_DRIVER_ID_QUALCOMM_PROPRIETARY 8u    /* VK_DRIVER_ID_QUALCOMM_PROPRIETARY */
++#define RSX_VK_DRIVER_ID_MESA_DOZEN           23u   /* VK_DRIVER_ID_MESA_DOZEN */
++
++/* What the pick needs of one physical device. type is VkPhysicalDeviceType; driver_id is
++ * VkPhysicalDeviceDriverProperties::driverID, 0 when the device does not say; usable is 0 for a device with no
++ * graphics queue (or, for a window, no swapchain). */
++typedef struct {
++    uint32_t type;
++    uint32_t vendor_id;
++    uint32_t device_id;
++    uint32_t driver_id;
++    int      usable;
++} rsx_vk_device_info;
++
++static inline int rsx_vk_device_rank(uint32_t type)
++{
++    switch (type) {
++    case 2u: return 4;   /* VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU */
++    case 1u: return 3;   /* VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU */
++    case 3u: return 2;   /* VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU */
++    case 4u: return 0;   /* VK_PHYSICAL_DEVICE_TYPE_CPU */
++    default: return 1;
++    }
++}
++
++/* The usable device with the best rank (the first of equals), -1 when none is usable. */
++static inline int rsx_vk_device_best(const rsx_vk_device_info* d, uint32_t n)
++{
++    int best = -1, best_rank = -1;
++    for (uint32_t i = 0; i < n; i++) {
++        if (!d[i].usable) continue;
++        const int rank = rsx_vk_device_rank(d[i].type);
++        if (rank > best_rank) { best = (int)i; best_rank = rank; }
++    }
++    return best;
++}
++
++/* The device to use: rsx_vk_device_best, or the Dozen device for the same GPU when that one is Qualcomm's driver
++ * (see the top of this file). *swapped is set to 1 when the Dozen one was taken (for the log), 0 otherwise. */
++static inline int rsx_vk_device_pick(const rsx_vk_device_info* d, uint32_t n, int keep_native, int* swapped)
++{
++    if (swapped) *swapped = 0;
++    const int best = rsx_vk_device_best(d, n);
++    if (best < 0 || keep_native || d[best].driver_id != RSX_VK_DRIVER_ID_QUALCOMM_PROPRIETARY) return best;
++    for (uint32_t i = 0; i < n; i++) {
++        if (!d[i].usable || (int)i == best || d[i].driver_id != RSX_VK_DRIVER_ID_MESA_DOZEN) continue;
++        if (d[i].device_id != d[best].device_id) continue;
++        if (swapped) *swapped = 1;
++        return (int)i;
++    }
++    return best;
++}
++
++#endif

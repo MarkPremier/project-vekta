@@ -86,6 +86,7 @@ tools/tests/test_view_aspect.sh
 tools/tests/test_post.sh
 tools/tests/test_vk_debug.sh
 tools/tests/test_vk_driver.sh
+tools/tests/test_vk_device_pick.sh
 tools/tests/test_vk_breadcrumbs.sh
 tools/tests/test_pc_deps.sh
 tools/tests/test_edat_cache.sh
