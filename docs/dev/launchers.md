@@ -18,7 +18,11 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   (a decrypted `EBOOT.elf`, SHA-256 `c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc` for the US
   edition, `e4fc4f13b1bd940f52c5df16f4cc4bf0af88e17f4c1d2276b877a62490c57f52` for the European one), `--psarc
   FILE`, `--rpcs3 [DIR]`, `--disc PATH` (the disc with no RPCS3 installed), or `KZ_GAME`, `KZ_EBOOT`, `KZ_PSARC`. They are kept in `work/paths.env` once the check
-  passes.
+  passes. A `--game DIR` with no `--eboot` is also passed to `firstrun.py` as `--rpcs3 DIR`; that pair (the same
+  folder twice) marks the game box, so a folder that is neither the game's nor RPCS3's is reported as "the game was
+  not found in that folder", and the one folder inside it that holds the game is used (`rpcs3_import.game_field`).
+  A game folder there with no RPCS3 that has the game says its EBOOT needs RPCS3 (exit code `NO_RPCS3`), not "not an
+  RPCS3 folder".
 - **The prepare step:** `scripts/prepare.cmd` and `scripts/prepare.sh` (`launch.py --prepare`). No window and no
   question; `progress <0..1> <text>` lines; on a failure one `reason <text>` line at the end; exit 0 when built.
   `--timeout SECS` stops it cleanly (the next run resumes). `--dlss accept` is the player's answer to NVIDIA's DLSS

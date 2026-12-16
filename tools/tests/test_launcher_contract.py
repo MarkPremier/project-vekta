@@ -105,6 +105,7 @@ cases = [("check", ["MISSING  EBOOT.elf (required): nothing at x"], 1, launch.FI
          ("check", ["FAIL CPU: this build of Project Vekta needs a CPU with x86-64-v3"], 1, launch.EXIT_CPU),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["not_found"]], 1, launch.NO_RPCS3),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["no_exe"]], 1, launch.NO_RPCS3),
+         ("rpcs3", ["the game cannot be used: " + H["game_no_rpcs3"]], 1, launch.NO_RPCS3),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["wrong_file"]], 1, launch.WRONG_EDITION),
          ("rpcs3", ["your RPCS3 cannot be used: " + H["no_game"]], 1, launch.FILE_MISSING),
          ("compile", ['the step "Compiling" failed (exit 1): error'], 1, launch.BUILD_FAILED),

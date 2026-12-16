@@ -639,12 +639,10 @@ INPUTS = (("game", "KZ_GAME"), ("eboot", "KZ_EBOOT"), ("psarc", "KZ_PSARC"))
 
 
 def is_disc(path):
-    """The Killzone Trilogy disc rather than an installed game folder: a package file (DATA000.PKG), or a folder with
-    the disc's PS3_GAME, PS3_EXTRA or PS3_DISC.SFB. RecompLauncher's one game box takes either (recomplauncher.json),
-    so a disc given as --game goes the --disc way."""
-    if os.path.isfile(path):
-        return path.lower().endswith(".pkg")
-    return any(os.path.exists(os.path.join(path, n)) for n in ("PS3_GAME", "PS3_EXTRA", "PS3_DISC.SFB"))
+    """rpcs3_disc.is_disc: RecompLauncher's one game box takes the disc or its package too (recomplauncher.json), so a
+    disc given as --game goes the --disc way."""
+    import rpcs3_disc
+    return rpcs3_disc.is_disc(path)
 
 
 def firstrun_args(root, a, environ=None):
@@ -653,7 +651,8 @@ def firstrun_args(root, a, environ=None):
     nothing given or saved, --rpcs3: RPCS3 and the game in their usual places, so that a first start asks nothing.
     A game folder without a decrypted EBOOT (--game, no --eboot nor KZ_EBOOT) is the folder RPCS3 installed, with
     its encrypted EBOOT.BIN: it is also the hint of --rpcs3, so that the player's RPCS3 makes the decrypted copy (a
-    launcher such as RecompLauncher passes only the game folder). --disc PATH (the disc with no RPCS3 installed,
+    launcher such as RecompLauncher passes only the game folder); firstrun.py takes --game and --rpcs3 naming the same
+    folder as the game box's (rpcs3_import.game_field). --disc PATH (the disc with no RPCS3 installed,
     rpcs3_disc.py) is passed on as it is and wins over the RPCS3 route; a --game that is the disc (is_disc) is taken as
     --disc."""
     environ = os.environ if environ is None else environ
@@ -702,7 +701,7 @@ def classify(step, reasons, rc, timed_out=False):
         return EXIT["USAGE"][0]
     if "CPU: " in text:
         return EXIT_CPU
-    if any(rpcs3_import.HELP[k][:40] in text for k in ("not_found", "not_rpcs3", "no_exe")):
+    if any(rpcs3_import.HELP[k][:40] in text for k in ("not_found", "not_rpcs3", "no_exe", "game_no_rpcs3")):
         return NO_RPCS3
     if "DIFFERENT" in text or rpcs3_import.HELP["wrong_file"][:40] in text or \
             any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "psn_pkg", "bad_pkg", "eu_pkg")):

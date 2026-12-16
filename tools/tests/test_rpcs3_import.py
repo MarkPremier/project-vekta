@@ -325,6 +325,67 @@ with tempfile.TemporaryDirectory() as tmp:
           and st[2].startswith("REASON your RPCS3 cannot be used"),
           f"and its status file ends with RESULT and the reason, which the setup's build page waits for: {st}")
 
+    # launch.py's game box passes the folder as --game and as --rpcs3 (firstrun_args). A folder that is neither the
+    # game's nor RPCS3's says the game is not there (report 209259: "not an RPCS3 folder", with no RPCS3 box seen);
+    # the one folder inside it that holds the game is taken; several are named by their folder names only; a Store
+    # copy's .pkg and .rap say RPCS3 is needed once. A real RPCS3 folder or game folder there is kept as it was.
+    box = tmp / "box"
+
+    def kz(d, title="NPUA80856"):   # an installed game folder: PARAM.SFO with its title, USRDIR/EBOOT.BIN
+        (d / "USRDIR").mkdir(parents=True)
+        (d / "PARAM.SFO").write_bytes(fake_game_files.sfo({"APP_VER": "01.00", "CATEGORY": "HG", "TITLE_ID": title}))
+        (d / "USRDIR" / "EBOOT.BIN").write_bytes(b"SCE\0 encrypted eboot")
+    kz(box / "two" / "NPUA80856")
+    kz(box / "two" / "NPEA00418", "NPEA00418")
+    kz(box / "one" / "Killzone HD")
+    kz(box / "one" / "Other game", "BLUS00001")   # another game beside it is not Killzone HD
+    (box / "one" / "x.rap").write_bytes(b"x")    # a leftover licence does not hide the game folder
+    (box / "none").mkdir()
+    (box / "none" / "readme.txt").write_text("x")
+    (box / "psn").mkdir()
+    for n in ("game.pkg", "UP9000-NPUA80856_00-GKILLZONE1000001.rap"):
+        (box / "psn" / n).write_bytes(b"x")
+    check(ri.game_field(str(box / "one")) == (str(box / "one" / "Killzone HD"), None),
+          f"the game box: the one Killzone HD folder inside is taken: {ri.game_field(str(box / 'one'))}")
+    h, p = ri.game_field(str(box / "two"))
+    check(p and p["code"] == "games_inside" and p["text"].endswith("(NPEA00418, NPUA80856)")
+          and str(box) not in p["text"], f"several game folders inside: named by their names only: {p}")
+    check(ri.game_field(str(box / "psn"))[1]["code"] == "store_pkg" and
+          ri.game_field(str(box / "psn" / "game.pkg"))[1]["code"] == "store_pkg",
+          "a Store copy's package and licence: RPCS3 is needed once")
+    check(ri.game_field(str(rp)) == (str(rp), None) and ri.game_field(str(game)) == (str(game), None),
+          "an RPCS3 folder or the game folder in the box is kept as it is")
+
+    def box_run(folder, n):
+        """firstrun.main as launch.py's game box calls it, with no RPCS3 anywhere (an empty home)."""
+        err = io.StringIO()
+        so, sys.stderr = sys.stderr, err
+        so2, sys.stdout = sys.stdout, io.StringIO()
+        env = {k: os.environ.get(k) for k in ("KZ_WORK", "HOME", "XDG_CONFIG_HOME")}
+        os.environ.update(KZ_WORK=str(tmp / f"work{n}"), HOME=str(tmp / f"home{n}"),
+                          XDG_CONFIG_HOME=str(tmp / f"home{n}" / ".config"))
+        real_nested, ri.nested_portables = ri.nested_portables, lambda bases=None: []
+        try:
+            rc = firstrun.main(["--game", str(folder), "--rpcs3", str(folder), "--root", str(ROOT),
+                                "--status-file", str(tmp / f"status{n}")])
+        finally:
+            sys.stdout, sys.stderr = so2, so
+            ri.nested_portables = real_nested
+            for k, v in env.items():
+                os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+        st = (tmp / f"status{n}").read_text() if (tmp / f"status{n}").exists() else ""
+        return rc, st, err.getvalue()
+    rc, st, err = box_run(box / "none", 6)
+    check(rc == 1 and "REASON the game cannot be used: It is not in that folder" in st
+          and "RPCS3 folder" not in st and "RPCS3 folder" not in err,
+          f"firstrun: the game box with no game says the game is not there, not 'not an RPCS3 folder': {st}")
+    # report 209259's case: the game folder itself (or the folder above it), and no RPCS3 to decrypt its EBOOT
+    for n, folder in ((7, box / "one" / "Killzone HD"), (8, box / "one")):
+        rc, st, err = box_run(folder, n)
+        check(rc == 1 and "REASON the game cannot be used: " + ri.HELP["game_no_rpcs3"] in st
+              and "RPCS3 folder" not in st and "RPCS3 folder" not in err,
+              f"firstrun: the game box with the game ({folder.name}) and no RPCS3 says the EBOOT needs RPCS3: {st}")
+
 # A portable RPCS3 unzipped two folders down a drive (D:\\Games\\PS3\\rpcs3-v0.0.28-..._win64, as in the report),
 # deeper than rpcs3_locate looks
 with tempfile.TemporaryDirectory() as tmp:

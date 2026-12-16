@@ -101,6 +101,17 @@ HELP = {
                    "(x64), start this setup from File Explorer rather than from another program, then try again.",
     "wrong_file": "RPCS3 made the file named below, but it is not the tested one: the game must be NPUA80856 or "
                   "NPEA00418, version 01.00.",
+    "no_game_here": "It is not in that folder, which has no PARAM.SFO and no USRDIR. Pick the installed game's "
+                    "folder (NPUA80856, or NPEA00418 in Europe), the one with PARAM.SFO and USRDIR in it; or, with no "
+                    "RPCS3, your copied disc's folder (with PS3_EXTRA or PS3_GAME in it) or its DATA000.PKG.",
+    "games_inside": "It is not in that folder itself (no PARAM.SFO and no USRDIR), but in more than one folder "
+                    "inside it (named below). Pick the one to use.",
+    "store_pkg": "That folder holds a PlayStation Store copy's licence (a .rap file), not the installed game. A Store "
+                 "copy needs your RPCS3 once: install the package in RPCS3 with its licence, then pick the game folder "
+                 "RPCS3 installed (dev_hdd0/game/NPUA80856, or NPEA00418 in Europe).",
+    "game_no_rpcs3": "Its EBOOT.BIN in that folder is encrypted, and no RPCS3 with this game was found to make the "
+                     "decrypted copy. Pick the game folder your RPCS3 installed (dev_hdd0/game/NPUA80856, or NPEA00418 "
+                     "in Europe), give a decrypted EBOOT.elf too, or pick your copied disc instead.",
 }
 
 
@@ -229,6 +240,24 @@ def _game_of(hint):
         if os.path.isfile(os.path.join(d, "PARAM.SFO")):
             return os.path.normcase(os.path.realpath(d))
     return None
+
+
+def game_field(path):
+    """A path from launch.py's game box, which it passes as --game and as the --rpcs3 hint. When it is neither a game
+    folder nor an RPCS3 folder: the one folder inside it that holds Killzone HD (its PARAM.SFO's title), else a problem saying what
+    is there instead of "not an RPCS3 folder" (the player never saw an RPCS3 box). -> (hint, problem or None); any
+    other path is returned as it is, for resolve() to judge."""
+    p = os.path.abspath(os.path.expanduser(str(path)))
+    d = os.path.dirname(p) if os.path.isfile(p) else p
+    if not os.path.isdir(d) or _game_of(p) or detect(p)["status"] == "ok":
+        return path, None
+    names = sorted(os.listdir(d))
+    games = [n for n in names if edition_map.sfo_title(os.path.join(d, n, "PARAM.SFO")) in TITLES + (EU_DISC_TITLE,)]
+    if len(games) == 1:
+        return os.path.join(d, games[0]), None
+    if games:
+        return path, _problem("games_inside", ", ".join(games))
+    return path, _problem("store_pkg" if any(n.lower().endswith(".rap") for n in names) else "no_game_here")
 
 
 def _game_path(res, title=None):

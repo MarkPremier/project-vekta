@@ -115,6 +115,16 @@ with tempfile.TemporaryDirectory() as tmp:
     pkg, code = rd.find_pkg(disc)
     check(pkg == str(disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG") and code is None, f"found in PS3_EXTRA: {pkg} {code}")
     check(rd.find_pkg(disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG")[0], "the package file itself")
+    # is_disc (the game box's and the questions' test) takes what find_pkg takes: the disc's folder, PS3_EXTRA itself,
+    # the folder holding the package and the package; a Store copy's folder (.pkg with its .rap) is not the disc
+    check(all(rd.is_disc(str(d)) for d in (disc, disc / "PS3_EXTRA", disc / "PS3_EXTRA" / "D0F4",
+                                            disc / "PS3_EXTRA" / "D0F4" / "DATA000.PKG")),
+          "the disc's folder, PS3_EXTRA, the package's folder and the package are the disc")
+    store = tmp / "store"
+    store.mkdir()
+    for n in ("game.pkg", "game.rap"):
+        (store / n).write_bytes(b"x")
+    check(not rd.is_disc(str(store)) and not rd.is_disc(str(tmp / "nowhere")), "a Store copy's folder is not the disc")
     check(rd.find_pkg(disc / "PS3_GAME" / "other.pkg") == (None, "not_pkg"), "another game's package is refused")
     (tmp / "trilogy.iso").write_bytes(b"iso")
     check(rd.find_pkg(tmp / "trilogy.iso") == (None, "iso"), "an .iso is refused with its own text")
@@ -303,6 +313,28 @@ with tempfile.TemporaryDirectory() as tmp:
     c2 = type("C", (), {"work": str(tmp / "w3"), "paths": {}})()
     probs = firstrun.use_disc(c2, str(tmp / "trilogy.iso"))
     check(probs and probs[0].startswith(rd.HELP["iso"][:30]), f"use_disc returns the problem's text: {probs}")
+    # the first run's questions (--interactive): "5. From my disc" takes the disc's folder; the disc's package typed
+    # where RPCS3's folder is asked (4) goes the disc's way too, instead of "not an RPCS3 folder"
+    real_imp = firstrun.rpcs3_import
+    firstrun.rpcs3_import = lambda: type("NoRpcs3", (), {"resolve": staticmethod(
+        lambda hint: {"status": "not_found", "problems": []})})
+    firstrun.rpcs3_disc = lambda: type("Disc", (), {"is_disc": staticmethod(rd.is_disc), "prepare": staticmethod(
+        lambda work, d, log=None, step=None: rd.prepare(work, d, exe=[str(fake)], log=log, step=step))})
+    for choice, given in (("5", disc), ("4", pkg)):
+        c4 = type("C", (), {"work": str(work), "paths": {}})()
+        said = []
+        answers = iter([choice, str(given), "2"])
+        took = firstrun.offer_rpcs3(c4, None, ask=lambda q: next(answers), say=said.append)
+        check(took and c4.paths.get("eboot") == str(work / "prep" / "EBOOT.elf") and c4.paths.get("game") == str(game)
+              and not any("not an RPCS3 folder" in s for s in said),
+              f"the questions' {choice} with {os.path.basename(given)}: the game from the disc: {c4.paths} {said}")
+    answers = iter(["3", "2"])
+    said = []
+    firstrun.offer_rpcs3(type("C", (), {"work": str(work), "paths": {}})(), None, ask=lambda q: next(answers),
+                         say=said.append)
+    check(any("5. From my disc" in s for s in said) and "From my disc" in firstrun.SHOW_ME_HOW
+          and firstrun.SHOW_ME_HOW in said, "the questions offer the disc, and Show me how says so")
+    firstrun.rpcs3_import = real_imp
     firstrun.rpcs3_disc = real
     a = type("A", (), {"disc": str(disc), "rpcs3": "", "game": None, "eboot": None, "psarc": None, "jobs": 4,
                        "dlss": None})()

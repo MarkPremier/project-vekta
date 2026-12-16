@@ -21,6 +21,17 @@ program and folder that build it. Until a release that calls itself playable
   the Intel crash fix still waiting for its reporter (#208).
 
 ### Fixed
+- The first run's questions (`scripts\run.cmd`, `scripts/run.sh`) now offer "From my disc": the copied Killzone
+  Trilogy disc's folder, its `DATA000.PKG` or a copy of the European disc's folder, as the setup's "Your game" page
+  and `--disc` take them. A disc folder or package typed where RPCS3's folder is asked is tried as the disc instead
+  of "That folder is not an RPCS3 folder" (RecompLauncher report 209259), and "Show me how" names the disc's way.
+  The folder that holds `DATA000.PKG`, or `PS3_EXTRA` itself, now counts as the disc there and in a launcher's game
+  box.
+- A launcher's game box (RecompLauncher's, or `--game` alone) no longer says "That folder is not an RPCS3 folder"
+  (report 209259). Given the game's folder and no RPCS3 that has it, it says the game's `EBOOT.BIN` is encrypted and
+  what to give instead. Given a folder without the game, it says the game is not there (no `PARAM.SFO` and no
+  `USRDIR`), takes the Killzone HD folder one level down when there is one, names the folders inside it when several
+  hold it, and says that a PlayStation Store copy (a `.rap` licence there) needs your RPCS3 once to install it.
 - Windows on Snapdragon laptops (Adreno GPUs) no longer freeze on the Select Character screen (#233). Qualcomm's
   own Vulkan driver never finished the frames that draw the character models; the game now uses Microsoft's Vulkan
   over Direct3D 12 for the same GPU there, which a tester played level 1 on at 60 fps (patch 2114). Anti-aliasing
