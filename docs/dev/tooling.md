@@ -71,6 +71,7 @@ exactly what differs.
 | Question | Tool | Read |
 |---|---|---|
 | Is a player's report a known problem? | `tools/triage.py <play.log or support zip>`, `tools/crash-signatures.tsv` | [crash-reports.md](crash-reports.md), "Triage" |
+| What do the players' reports say, by version, hardware and source? | `tools/triage.py reports INPUT ...` (RecompLauncher exports, support packages, `play.log` files, the reports file kept by hand; and `versions`, `hardware`, `issues`), `tools/feedback/report-issues.tsv`, `tools/feedback/reports.example.tsv` | [crash-reports.md](crash-reports.md), "Triage" |
 | What happened at a crash or a hang? | the `[kz-crash]`/`[kz-hang]` report, `KZ_CRASH_DIR`; `KZ_CRASH_TEST` to make one | [crash-reports.md](crash-reports.md) |
 | On which machine and settings did it run? | the `[kz-sys]` session header at the top of every log | [crash-reports.md](crash-reports.md), "The session header" |
 | GPU hang or lost device | the device-lost report | [testing.md](testing.md), "GPU hangs and lost devices" |

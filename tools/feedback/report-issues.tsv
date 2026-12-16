@@ -1,0 +1,34 @@
+# Players' reports and the issues they are quoted in, for `tools/triage.py issues`. Tab-separated:
+#   source  where the report came from: recomplauncher, quiver (Quiver Launcher), github, support-package, log,
+#           email, other
+#   ref     the report in that source: the RecompLauncher id (or a hand-given id, for one no export holds), #N or
+#           #N#issuecomment-M, a support package's standard name, a loose log's hash, a hand-given id
+#           (the ref of its row in the private reports file, tools/feedback/reports.example.tsv)
+#   issue   the GitHub issue (#NNN)
+#   label   the report's name in the issue body (Report N, confirmation, ...)
+#   also    optional: the same report from another source (source:ref, or a bare RecompLauncher id), counted once
+# Sources, refs, issue numbers and labels only: never a player's name, PC name, path or note. A report quoted in two
+# issues has two rows. Rows keep the issue body's order. A row of three columns (id, issue, label) is a RecompLauncher
+# report, the older form.
+source	ref	issue	label	also
+github	#67#issuecomment-7023217566	#121	Report 1
+recomplauncher	121-report-2	#121	Report 2
+quiver	121-report-3	#121	Report 3
+recomplauncher	154233	#121	Report 4
+recomplauncher	159476	#121	Report 5
+recomplauncher	162889	#121	Report 6
+recomplauncher	163910	#121	Report 7
+github	#199	#121	Report 8
+email	121-report-9	#121	Report 9
+recomplauncher	177875	#121	Report 10
+recomplauncher	187173	#121	Report 11
+recomplauncher	194797	#121	Report 12
+recomplauncher	204118	#121	Report 13
+recomplauncher	204989	#121	Report 14
+recomplauncher	206115	#121	Report 15
+recomplauncher	208057	#121	Report 16
+recomplauncher	171500	#121	confirmation
+recomplauncher	151674	#158	intro red lines
+recomplauncher	175697	#129	confirmation (RX 6600)
+recomplauncher	174075	#129	confirmation (RX 9070 XT)
+recomplauncher	177875	#129	confirmation (RX 5700)

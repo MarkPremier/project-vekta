@@ -52,6 +52,7 @@ tools/tests/test_rl_bridge.sh
 tools/tests/test_view_flat.sh
 tools/tests/test_stall_log.sh
 tools/tests/test_triage.py
+tools/tests/test_triage_reports.py
 tools/tests/test_prof_trigger.sh
 tools/tests/test_route_rebase.sh
 tools/tests/test_route_accept.py

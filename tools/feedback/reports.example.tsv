@@ -1,0 +1,23 @@
+# The reports file: players' reports that did not come in a RecompLauncher export (an issue comment, an email,
+# another launcher), for `tools/triage.py reports|versions|hardware|issues FILE`. The real one is private: keep it in
+# work/feedback/ (git-ignored), never in the repository. Every value below is invented. Tab-separated, one report a
+# row, the header line first; empty columns may be left off the end of a row:
+#   source   recomplauncher (a report no export holds), quiver (Quiver Launcher), github, email, support-package,
+#            log, other
+#   ref      the report in that source: #N, #N#issuecomment-M, or a hand-given id (letters, digits, '.', '_', '-');
+#            the mapping's ref (tools/feedback/report-issues.tsv)
+#   date     YYYY-MM-DD, or empty
+#   version  0.8.2 or v0.8.2, or empty when not known
+#   verdict  Plays great, Has problems, Won't run, or empty
+#   system   Windows, Linux, ... as the player said
+#   cpu      the CPU's name
+#   gpu      the GPU's name
+#   log      a play.log or support package the maintainer saved, relative to this file; its numbers are counted and
+#            its header fills the columns left empty. Never printed.
+# ref, system, cpu and gpu are printed as written, in every output and in the issue tables: never a player's name,
+# PC name, path or note in them.
+# A bad row (unknown source or verdict, a ref with spaces, a bad date, a log that is not there) stops the run.
+source	ref	date	version	verdict	system	cpu	gpu	log
+github	#9999#issuecomment-1234567890	2026-01-02	0.1.0	Has problems	Windows	Example CPU 1	Example GPU 1
+email	example-1	2026-01-03	v0.1.0		Linux	Example CPU 2	Example GPU 2	example-1/play.log
+other	example-2

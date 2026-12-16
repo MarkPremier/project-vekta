@@ -3,6 +3,8 @@
 
     python3 tools/triage.py play.log
     python3 tools/triage.py project-vekta-support-YYYYmmdd-HHMMSS.zip
+    python3 tools/triage.py reports INPUT ...      (exports, support packages, logs, reports files; also versions,
+                                                  hardware, issues: tools/triage_reports.py)
 
 Prints the facts (version, system, GPU and driver, from the session header), how the run ended (a crash or hang
 report and its signature), the known problems of tools/crash-signatures.tsv the log matches, the stall log's summary
@@ -155,6 +157,13 @@ def report(texts, table):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import triage_reports    # a RecompLauncher export: tools/triage_reports.py
+    if argv and argv[0] in triage_reports.COMMANDS:
+        return triage_reports.main(argv)
+    if argv and os.path.exists(argv[0]) and triage_reports.is_export(argv[0]):
+        return triage_reports.main(["reports"] + argv)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("source", help="a play.log or a support package (.zip)")
     ap.add_argument("--table", default=TABLE, help="the signatures table (default: tools/crash-signatures.tsv)")
