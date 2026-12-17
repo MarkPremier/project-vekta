@@ -49,6 +49,10 @@ program and folder that build it. Until a release that calls itself playable
   pinned Zig and llvm-mingw, which refuses a library that is not LGPL version 2.1 or later, and served with FFmpeg's
   source and the script from this repository's release `deps-ffmpeg-9.0.3-vekta1`
   ([docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)).
+- The game no longer hands its 624 post-processing jobs a frame to the job manager when the port would finish them
+  without running them anyway (the default; the post effects shown come from the GPU passes). This takes about
+  0.3 ms of main-thread CPU time off each frame in Level 1 and Level 9. `KZ_POST_QUEUE=1` hands them over as before
+  ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
 - Uneven frames at the 30 fps limit: the flips were shown on a

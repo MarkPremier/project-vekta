@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-249 switches: 106 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+250 switches: 107 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -57,7 +57,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_JM_LOG` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_LOG_FROM` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_SKIP` | [native/jm.c](../../port/kz1hd/native/jm.c); [stubs.cpp](../../port/kz1hd/stubs.cpp) | [port-journal.md](port-journal.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [weapon-skin-sync.md](weapon-skin-sync.md), [wws-jm-post.md](wws-jm-post.md) |
-| `KZ_JM_SKIP_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [perf-bench.md](perf-bench.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [weapon-skin-sync.md](weapon-skin-sync.md) |
+| `KZ_JM_SKIP_US` | [native/jm.c](../../port/kz1hd/native/jm.c) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [perf-bench.md](perf-bench.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [weapon-skin-sync.md](weapon-skin-sync.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_JM_TIME` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_VERIFY` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
 | `KZ_JM_WATCH` | [native/jm.c](../../port/kz1hd/native/jm.c) |  |
@@ -78,6 +78,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_PGO_DUMP` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_POKE` | [main.cpp](../../port/kz1hd/main.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_POST_LOG` | [native_ppu/post.cpp](../../port/kz1hd/native_ppu/post.cpp) | [testing.md](testing.md), [wws-jm-post.md](wws-jm-post.md) |
+| `KZ_POST_QUEUE` | [native_ppu/post_queue.cpp](../../port/kz1hd/native_ppu/post_queue.cpp) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_PROF_TRIGGER` | [prof.cpp](../../port/kz1hd/prof.cpp) | [testing.md](testing.md) |

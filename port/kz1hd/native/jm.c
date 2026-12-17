@@ -18,7 +18,9 @@
  * KZ_JM_SKIP_US=<us>: under KZ_JM_SKIP, each job is held that long before it
  * is finished. Off by default. It gives the frame the slack the PS3's ~10 ms
  * of jm_post work gave it; the first-person weapon's skinning (jm_gfx) is now
- * waited for by kz_skin_sync instead (skin_sync.h, KZ_SKIN_SYNC_US).
+ * waited for by kz_skin_sync instead (skin_sync.h, KZ_SKIN_SYNC_US). With a
+ * hold set, the game publishes jm_post's jobs again (native_ppu/post_queue.cpp
+ * skips the publish only without one), so the hold keeps its effect.
  * KZ_JM_DUMPIMG=<flip>: (with KZ_JM_WATCH) the chain's main buffers as PPMs in
  * /tmp/claude-1000 once that many flips went by.
  * KZ_JM_CAPTURE=<dir>: once <dir>/go exists, for 3 flips, every transfer of
@@ -663,6 +665,11 @@ static void* watch(void* arg)
 extern void (*g_spurs_workload_added_hook)(uint32_t spurs_ea, uint32_t wid, const char* name_class,
                                            const char* name_instance, uint64_t data);
 static int s_jm_workers;   /* KZ_JM_HLE: jm_post is taken over only with workers */
+
+/* For native_ppu/post_queue.cpp: 1 when jm_worker finishes every jm_post job at once without running it
+ * (KZ_JM_SKIP on, no KZ_JM_SKIP_US hold, KZ_JM_HLE workers), so publishing the jobs has no effect but its cost.
+ * Set by kz_jm_init, a constructor, before any guest code runs. */
+int kz_jm_post_skipped(void) { return s_skip && !s_skip_us && s_jm_workers; }
 static void jm_found(uint32_t spurs_ea, uint32_t wid, const char* cls, const char* inst, uint64_t data)
 {
     (void)wid; (void)cls;
