@@ -52,7 +52,7 @@ should not alter the game (a faster PSGL path) must keep 0 differences: the rout
 `tools/perf/routes.tsv` names the routes the measuring tools know: for each name the level and the part of it the
 route plays, the tick rate it was recorded at, whether it is rebased, what it serves (`ab`, `soak`, `visual`, or
 `source`, a played recording kept only to rebase from), the frames and route events a full replay gives, the replay
-outcomes accepted and where the signatures were seen. The routes themselves are the player's recordings of the game
+outcomes accepted, the visual bound (see "Visual regression") and where the signatures were seen. The routes themselves are the player's recordings of the game
 and never enter git: each lives in `work/routes/<name>.route` (`KZ_ROUTES` names another folder), recorded with
 `KZ_ROUTE_REC=<file>` and rebased as above, with the start save beside it as `<name>.route.profile` (a savedata folder;
 `ROUTE_SAVE` overrides it; the registry's `save` column names it when it is another route's, and then `ROUTE_SAVE` must
@@ -108,3 +108,75 @@ KZ_VFS=work/vfs-route ROUTE_SAVE=<saves>/fase1 \
   (a `KZ_JM_SKIP_US=10` run at 106 fps had the main thread 82 % busy at the same CPU per frame as the 119 fps runs).
 - Session drift is large on a desktop that is in use: the same Level 7 replay went from 141.8 to about 119 fps over a
   day. Only paired runs are comparable; close the browser for small differences.
+
+## Visual regression
+
+`SHOTS=<n>` on `tools/perf/ab.sh` (or `tools/perf/route_play.sh`) also keeps frames every n route frames of each run:
+`KZ_ROUTE_SHOTS` raises a trigger file for three route frames out of n and `PS3RECOMP_VK_DUMP_TRIGGER` dumps the presents
+made while it is there into `<NN>-<A|B>.shots/`. Headless, the frames are the 1280x720 internal frame, not the
+window's. At the end `tools/perf/shots_compare.py` judges each B run's frames against the A runs and writes
+`visual.txt` (a line per frame) and a picture per differing frame in `visual-<NN>-B/` (the frame in grey, the differing
+blocks in red); a failing frame makes the script exit 1. It compares port against port; a comparison with the PS3 is
+the reference video's job.
+
+```bash
+KZ_VFS=work/vfs-route KZ_ROUTES=<routes> ROUTE_SAVE=<routes>/patio9-082-60.route.profile EXTRA_ENV=KZ_UNLOCK_LEVELS=1 \
+  SHOTS=250 tools/perf/ab.sh <A binary> <B binary> patio9-082-60rb 9 2 <out dir>
+```
+
+- A frame is cut into 8x8 blocks and compared by their mean colour. A block differs when a channel mean is off by more
+  than T (0-255); a frame fails with more than N differing blocks. T/N is the route's `visual` column in the registry;
+  a route without one (`-`) is not judged, and `--tol`/`--blocks` set a bound by hand.
+- Frames pair by moment, not by number: the dump numbers frames by present, and the load makes the count differ between
+  runs. The presents made in the trigger's frames can lag by one frame in one run and not in the other, so every frame
+  of a burst is compared with every frame of the other and the closest pair counts. With a trigger of one route frame
+  (the first try, 2026-12-17) a turning camera gave 2924 differing blocks between two replays, and 2 of 14 shots got
+  no present at all; with three, none of that.
+- Replays of one build draw the same frames only until a run leaves the route (its first `[route] ... differs` line).
+  After that the damage flash, smoke and enemies differ, even between runs with the same outcome (on 2026-12-17 a
+  `KZ_MLAA=off` run, which changed nothing visible, differed from both same-outcome A runs in 8 of the 9 frames after
+  its fork, and its twin in none). So `ab.sh` passes `--every $SHOTS`, the logs beside the shots place each shot on
+  the route (shot i is route frame i*SHOTS), and a shot from the first frame where B or an A run left the route on is
+  compared and reported (`PASS`/`DIFF (after the fork)`) but does not fail. A B run with no shot before that is not
+  judged (exit 2), and `ab.sh` fails when no B run was judged. Pick `SHOTS` so that several shots fall before the
+  route's first fork: on `patio9-082-60rb` the forks come at frame 3557 or 3849, so `SHOTS=250` judges 15 shots and
+  `SHOTS=1000` only 4.
+- The bound of `patio9-082-60rb`, 16/48, from replays of one build on 2026-12-17: before the fork, frames agreed to
+  a largest block difference of 10 or less, except where the HUD's ammo counter was mid-animation on the first route
+  frame (31 blocks over 16, largest 33.7) and a decal or two (up to 5 blocks, largest 30.9). A 64x64 patch painted into
+  one shot (64 blocks) fails. Smaller or subtler changes are under the replay noise: a 16x16 patch (4 to 9 blocks) or
+  `PS3RECOMP_VK_ANISO=1` (no anisotropic filtering: up to 50 blocks over 4, none over 16 but decals) pass; the host
+  test (`tools/tests/test_shots_compare.py`) shows a 16x16 patch caught with a tighter bound.
+
+## The sweep
+
+`tools/perf/sweep.py` opens every campaign section and every multiplayer mode and map from the game's menus, one
+headless game run each, and checks that each reaches play and holds the game clock: the regression run for a change
+that touches the whole game (a lifter fix, a ps3recomp update). The cells are listed in `tools/perf/sweep.tsv`, next to
+the route registry: the campaign's 36 sections and the 37 mode and map cells of Battlefields > One Player, by their
+rows on the menus. A campaign cell starts on a fresh profile with `KZ_UNLOCK_LEVELS=1` and `KZ_DEBUG_MENU=1`: in a
+build that is not a submission one the main menu's SQUARE opens a list of every level and, under each, its sections
+(without `KZ_DEBUG_MENU` it opens the player's Select Level, levels only). A multiplayer cell starts from a saved
+profile (`--save`).
+
+```bash
+flock -n work/bench.lock true &&   # nothing else is running the game
+  tools/perf/sweep.py --vfs work/vfs-test --save <saves>/profile --out work/sweep-<date> [CELL...]
+```
+
+- `CELL` is a name or a pattern on it (`c3.*`, `mp-TDM-*`) or a kind (`campaign`, `mp`); none is all 73 cells.
+  `--list` prints them, `--dry-run` prints each cell's files and input and runs nothing.
+- Each cell rewrites the test VFS's `kz1hd_pc.ini` (1280x720, 60 fps limit, V-Sync off) and replaces its savedata
+  (`--vfs` must be a test copy; the script refuses `work/vfs`), walks the menus on `PAD_FILE`, then measures 64 s in
+  play while the player walks and turns (`PAD_STICK_FILE`) in God mode (`KZ_DEBUG_GOD`). It passes when the game is
+  alive at the end and the game clock ran at 60 ticks a second (within 3 %); the fps over the same span is reported.
+- Each cell waits for the benchmark lock itself (`BENCH_LOCK`), then until the CPU package is under 75 C (`--cool`), and
+  runs on CPUs 0-3 (`--cores`). A cell takes 3 to 5 minutes, so the whole sweep is about 5 hours: run it unattended
+  (`systemd-run --user`, a laptop on AC).
+- In the out folder, per cell: `<name>.log`, `<name>.driver.txt` (each step and the `[kz-stats]` line at the marks),
+  `<name>.run.json` (`tools/perf/run_manifest.py`; its note holds the result) and three pictures (`menu`, `play0`,
+  `play1`, PPM from `PS3RECOMP_VK_DUMP_TRIGGER`); `results.tsv` has a line per cell. A cell with its `.run.json` there
+  is kept when the sweep is started again; delete the file to redo it.
+- The game's other variables come from the environment, so an A/B of a switch is two sweeps with and without it
+  exported. The menu paths are fixed; a change to the menus (or a profile that starts elsewhere) shows as
+  `PAD NOT READ` or a cell that never reaches play in `<name>.driver.txt`, and in the `menu` picture.

@@ -20,8 +20,8 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-COLS = ("name", "level", "phase", "tick_hz", "rebased", "measures", "frames", "events", "accept", "posdiff", "save",
-        "notes")
+COLS = ("name", "level", "phase", "tick_hz", "rebased", "measures", "frames", "events", "accept", "posdiff", "visual",
+        "save", "notes")
 
 # \r?$: a log with CRLF line endings read as raw text (open() in text mode already drops the \r)
 SUMMARY = re.compile(r"^\[route\] (replay|loop \d+) (ended|desynced|stuck[^\n]*?): (\d+) frames in [^\n]*?, "
@@ -39,7 +39,8 @@ DIFFS = (  # (kind, pattern): each gives the route line and, for the generators,
 
 
 def load(path=None):
-    """{name: row dict} from the registry; accept as a list of signatures, posdiff as (count, offset) or None"""
+    """{name: row dict} from the registry; accept as a list of signatures, posdiff as (count, offset) or None, visual as
+    (block tolerance, blocks) or None"""
     path = path or os.environ.get("KZ_ROUTE_REGISTRY") or os.path.join(HERE, "routes.tsv")
     rows = {}
     for line in open(path, encoding="utf-8"):
@@ -52,6 +53,7 @@ def load(path=None):
         r = dict(zip(COLS, f))
         r["accept"] = [] if r["accept"] == "-" else r["accept"].split(",")
         r["posdiff"] = None if r["posdiff"] == "-" else (int(r["posdiff"].split("/")[0]), float(r["posdiff"].split("/")[1]))
+        r["visual"] = None if r["visual"] == "-" else (float(r["visual"].split("/")[0]), int(r["visual"].split("/")[1]))
         rows[r["name"]] = r
     return rows
 

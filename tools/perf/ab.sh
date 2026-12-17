@@ -13,6 +13,10 @@
 # an environment-switch A/B on one binary), AB_START=B (begin with B). Runs in <out dir> that the route registry
 # accepts are kept (the script can be restarted); a run it rejects is moved to <out dir>/rejected/ and run again.
 # Each run: <out dir>/<NN>-<A|B>.log/.env; progress.txt names each run's start with its A_ENV or B_ENV.
+# SHOTS=<n> (route_play.sh: frames every n route frames, <NN>-<A|B>.shots/) also compares each B run's frames with
+# the closest of the A runs (tools/perf/shots_compare.py, the route registry's visual bound; only the frames before the
+# first fork are judged): visual.txt, a picture per differing frame in visual-<NN>-B/, and exit 1 when a frame fails or
+# no B run could be judged.
 set -u -o pipefail
 A=$(readlink -f "$1"); B=$(readlink -f "$2"); route=$3; n=$4; pairs=$5; out=$(readlink -m "$6")
 here=$(dirname "$(readlink -f "$0")")
@@ -37,3 +41,18 @@ for p in $(seq "$pairs"); do
     done
 done
 python3 "$here/ab_report.py" "$out" | tee "$out/report.txt"
+rc=$?
+if [ -n "${SHOTS:-}" ]; then
+    : > "$out/visual.txt"; judged=0
+    mapfile -t as < <(ls -d "$out"/[0-9]*-A.shots)
+    for b in "$out"/[0-9]*-B.shots; do
+        t=${b##*/}; t=${t%.shots}; echo "$t:" >> "$out/visual.txt"
+        rm -rf "$out/visual-$t"
+        python3 "$here/shots_compare.py" "${as[@]}" "$b" --route "$(basename "$route" .route)" \
+            --every "$SHOTS" --diff "$out/visual-$t" >> "$out/visual.txt"
+        case $? in 0) judged=$((judged + 1)) ;; 2) ;; *) rc=1; judged=$((judged + 1)) ;; esac
+    done
+    [ "$judged" -gt 0 ] || { echo "visual: no B run judged" >> "$out/visual.txt"; rc=1; }
+    grep -a "^[0-9]*-B:\|^FAIL\|^PASS: \|^NOT JUDGED\|^visual:" "$out/visual.txt"
+fi
+exit $rc

@@ -59,6 +59,8 @@ tools/tests/test_triage_reports.py
 tools/tests/test_prof_trigger.sh
 tools/tests/test_route_rebase.sh
 tools/tests/test_route_accept.py
+tools/tests/test_perf_sweep.py
+tools/tests/test_shots_compare.py
 tools/tests/test_route_refuse.sh
 tools/tests/test_store_journal.sh
 tools/tests/test_frame_wait.sh

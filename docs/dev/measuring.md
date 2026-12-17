@@ -12,7 +12,7 @@ The code: `port/kz1hd/perf.cpp` (present intervals, CPU per thread, memory, the 
 ## Benchmarks must not overlap
 
 Every run that starts the game takes the machine's benchmark lock, so that two games, or a game and a large build,
-never share the CPU while one of them is measured: `flock work/bench.lock <script>` (`tools/perf/ab.sh` and the
+never share the CPU while one of them is measured: `flock work/bench.lock <script>` (`tools/perf/ab.sh`, `tools/perf/sweep.py` and the
 `tools/tests/ingame_*.py` checks take it themselves; `tools/perf/route_play.sh` and `tools/perf/soak.sh` do not, so
 that a script running them can hold it). `BENCH_LOCK` names another lock file. A large build started while something
 else measures goes under the same lock, or under `nice -n 19`.

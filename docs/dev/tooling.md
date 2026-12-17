@@ -12,7 +12,7 @@ games at once.
 
 | Lock | Who takes it | How |
 |---|---|---|
-| `work/bench.lock` | every run that starts the game: route replays, A/B runs, soak tests, the `ingame_*` checks, a play session | `flock work/bench.lock <command>`; `tools/perf/ab.sh` and `tools/tests/ingame_*.py` take it themselves, `route_play.sh` and `soak.sh` leave it to their caller; `BENCH_LOCK` names another file |
+| `work/bench.lock` | every run that starts the game: route replays, A/B runs, soak tests, the sweep, the `ingame_*` checks, a play session | `flock work/bench.lock <command>`; `tools/perf/ab.sh`, `tools/perf/sweep.py` and `tools/tests/ingame_*.py` take it themselves, `route_play.sh` and `soak.sh` leave it to their caller; `BENCH_LOCK` names another file |
 | `work/build.lock` | lifts, builds, `tools/ps3recomp-patched.sh`, the Windows cross build, VMs | `flock work/build.lock tools/build.sh` (with `KZ_JOBS=4` on a shared machine) |
 
 A benchmark takes both, so that no build runs under it. A build started while something measures goes under
@@ -38,6 +38,7 @@ the processes you started yourself.
 | Does the game still boot and reach a level? | `PS3RECOMP_VK_WINDOW=0 tools/run.sh <s> <log>` with `PAD_SCRIPT` | [testing.md](testing.md) |
 | Do the frame-rate limits and the game clock hold? | `tools/tests/ingame_fps_limits.py` | its docstring |
 | Does the internal resolution follow the settings? | `tools/tests/ingame_internal_res.py` | its docstring |
+| Does every campaign section and multiplayer map still load and play? | `tools/perf/sweep.py` (`tools/perf/sweep.tsv`) | [perf-bench.md](perf-bench.md), "The sweep" |
 | Does a picture match? | `PS3RECOMP_VK_DUMP`, `tools/ppm_sheet.py` | [testing.md](testing.md), "Pictures" |
 | Does the Vulkan use pass validation? | `PS3RECOMP_VK_VALIDATION=1` | [testing.md](testing.md) |
 
@@ -48,13 +49,14 @@ the processes you started yourself.
 | Why did a frame stutter (shaders, textures, a load)? | the `[kz-stall]` and `[rsx stall]` lines, `KZ_STALL_MS` (always on) | [measuring.md](measuring.md), "Stall log" |
 | Frame times and CPU per thread of one run | `KZ_ROUTE_PLAY` (a recorded route), the `[perf]` lines, `KZ_PERF_OUT`, `KZ_PERF_EVERY` | [measuring.md](measuring.md) |
 | Is build B faster than build A, beyond noise? | `tools/perf/ab.sh`, then `tools/perf/ab_report.py [--json]` | [perf-bench.md](perf-bench.md) |
+| Does build B draw a route like build A? | `SHOTS=<n> tools/perf/ab.sh`, `tools/perf/shots_compare.py` | [perf-bench.md](perf-bench.md), "Visual regression" |
 | Compare two frame-time files | `tools/perf/frametimes.py show [--json]` | [measuring.md](measuring.md) |
 | Which functions cost the most, per thread? | `KZ_PROF`, `tools/prof_report.py [--json]`, `tools/prof_lines.py` | [performance.md](performance.md), "Tools and measuring with care" |
 | Where is a thread stuck or spinning? | `tools/stack_sample.sh` (with `KZ_PTRACER=1`) | its header |
 | Which spans of a frame are slow? | `PS3_TRACE`, `tools/trace_frames.py`; live: Tracy (`KZ_TRACY_DIR`) | [measuring.md](measuring.md), "Tracy" |
 | What does the GPU do in one frame? | RenderDoc with `KZ_RENDERDOC=<n>` | [testing.md](testing.md) |
 
-What changed is known only next to what was run: every route replay and `ingame_*` check writes `<log>.run.json`
+What changed is known only next to what was run: every route replay, sweep cell and `ingame_*` check writes `<log>.run.json`
 (`tools/perf/run_manifest.py`) with the commit, whether the tree was dirty, the binary's hash, the GPU and driver and
 the session header. Compare two results only when their manifests say the same build, settings and machine, or say
 exactly what differs.

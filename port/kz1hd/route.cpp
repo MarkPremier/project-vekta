@@ -26,8 +26,11 @@
  *                         played recording onto this build; route_rebase.h).
  *                         Replay the result loose, as it was made (God mode).
  *   KZ_ROUTE_SHOTS=<file>,<n>  every n frames of the route, create <file>
- *                         for one frame: with PS3RECOMP_VK_DUMP_TRIGGER=<file>
+ *                         for three frames: with PS3RECOMP_VK_DUMP_TRIGGER=<file>
  *                         the frames dumped are the same ones in every run
+ *                         (three, as the present that falls in one frame can
+ *                         be the frame before or after: tools/perf/shots_compare.py
+ *                         keeps the closest pair)
  *
  * The file is text, one event per line, in the order the game asks for them:
  *
@@ -265,7 +268,7 @@ Event* expect(char t)
     return e;
 }
 
-/* KZ_ROUTE_SHOTS: the trigger file exists on every n-th frame only. */
+/* KZ_ROUTE_SHOTS: the trigger file exists on every n-th frame and the two after it only. */
 void shots()
 {
     static int every = -1;
@@ -277,7 +280,7 @@ void shots()
         if (every > 0) snprintf(path, sizeof path, "%.*s", (int)(c - e), e);
     }
     if (every <= 0) return;
-    if (s_frames % every == 0) { if (FILE* f = fopen(path, "w")) fclose(f); }
+    if (s_frames % every < 3) { if (FILE* f = fopen(path, "w")) fclose(f); }
     else remove(path);
 }
 

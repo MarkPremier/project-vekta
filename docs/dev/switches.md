@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-251 switches: 108 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+251 switches: 108 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 69 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -29,8 +29,8 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_CRASH_TEST_DELAY` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md), [testing.md](testing.md) |
 | `KZ_CRASH_WER` | [crash_report.c](../../port/kz1hd/crash_report.c) | [crash-reports.md](crash-reports.md) |
 | `KZ_DEBUG_GIVE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
-| `KZ_DEBUG_GOD` | [main.cpp](../../port/kz1hd/main.cpp) | [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [testing.md](testing.md), [trophies.md](trophies.md) |
-| `KZ_DEBUG_MENU` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_DEBUG_GOD` | [main.cpp](../../port/kz1hd/main.cpp) | [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_DEBUG_MENU` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEFPROG_CACHE` | [native_ppu/defprog.cpp](../../port/kz1hd/native_ppu/defprog.cpp) | [performance.md](performance.md) |
 | `KZ_EBOOT_CHECK` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md) |
 | `KZ_FIOS_SPU` | [native_ppu/fios_inflate.cpp](../../port/kz1hd/native_ppu/fios_inflate.cpp) | [performance.md](performance.md) |
@@ -68,7 +68,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_LUA_TRACE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
 | `KZ_MANGOHUD` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [FEATURES.md](../FEATURES.md) |
 | `KZ_MEMSNAP` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md) |
-| `KZ_MLAA` | [native/jm.c](../../port/kz1hd/native/jm.c) | [FEATURES.md](../FEATURES.md), [wws-jm-post.md](wws-jm-post.md) |
+| `KZ_MLAA` | [native/jm.c](../../port/kz1hd/native/jm.c) | [FEATURES.md](../FEATURES.md), [perf-bench.md](perf-bench.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_MOTION_BLUR` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_NATIVE_PSGL` | [native_ppu/verify.cpp](../../port/kz1hd/native_ppu/verify.cpp) | [performance.md](performance.md), [testing.md](testing.md) |
 | `KZ_NATIVE_VERIFY` | [native/native.c](../../port/kz1hd/native/native.c); [native_ppu/native_ppu.cpp](../../port/kz1hd/native_ppu/native_ppu.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
@@ -96,7 +96,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_ROUTE_PLAY` | [perf.cpp](../../port/kz1hd/perf.cpp); [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [measuring.md](measuring.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [tooling.md](tooling.md), [trophies.md](trophies.md) |
 | `KZ_ROUTE_REBASE` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md) |
 | `KZ_ROUTE_REC` | [route.cpp](../../port/kz1hd/route.cpp) | [ROADMAP.md](../ROADMAP.md), [perf-bench.md](perf-bench.md) |
-| `KZ_ROUTE_SHOTS` | [route.cpp](../../port/kz1hd/route.cpp) |  |
+| `KZ_ROUTE_SHOTS` | [route.cpp](../../port/kz1hd/route.cpp) | [perf-bench.md](perf-bench.md) |
 | `KZ_RSX_POLL_US` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_DBG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_SAIL_LOG` | [sail.cpp](../../port/kz1hd/sail.cpp) | [port-journal.md](port-journal.md) |
@@ -113,7 +113,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_STRICT_FLIP` | [stubs.cpp](../../port/kz1hd/stubs.cpp) |  |
 | `KZ_TEST_DISPLAY_SEQ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) |  |
 | `KZ_TICK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [GLOSSARY.md](../GLOSSARY.md), [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [perf-bench.md](perf-bench.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [testing.md](testing.md), [trophies.md](trophies.md) |
-| `KZ_UNLOCK_LEVELS` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_UNLOCK_LEVELS` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [perf-bench.md](perf-bench.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_USER_HANDLER_WAIT` | [native_ppu/psgl_label_wait.cpp](../../port/kz1hd/native_ppu/psgl_label_wait.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_VBLANK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [port-journal.md](port-journal.md) |
 | `LOCALAPPDATA` | patch 2099 | [BUILDING.md](../BUILDING.md), [INSTALL.md](../INSTALL.md) |
@@ -135,7 +135,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PAD_MOUSE_STICK` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ACCESSIBILITY.md](../ACCESSIBILITY.md), [FEATURES.md](../FEATURES.md), [port-journal.md](port-journal.md) |
 | `PAD_NO_KEYBOARD` | patch 4002 |  |
 | `PAD_NO_MOUSE` | patch 4005 | [port-journal.md](port-journal.md) |
-| `PAD_STICK_FILE` | patch 2028 | [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [trophies.md](trophies.md) |
+| `PAD_STICK_FILE` | patch 2028 | [perf-bench.md](perf-bench.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [trophies.md](trophies.md) |
 | `PAD_TRACE` | patch 4003 | [patch-numbers.md](patch-numbers.md), [port-journal.md](port-journal.md) |
 | `PAD_VIRTUAL` | patch 4010, 4019 | [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `PAD_VIRTUAL_FILE` | patch 4010 | [port-journal.md](port-journal.md), [testing.md](testing.md), [trophies.md](trophies.md) |
@@ -174,7 +174,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_TEMPORAL_DUMP_EVERY` | patch 2045 |  |
 | `PS3RECOMP_TEMPORAL_OBJECT_MOTION` | patch 2047, 2050 | [upscalers.md](upscalers.md) |
 | `PS3RECOMP_UPSCALE_MODE` | patch 2046 | [upscalers.md](upscalers.md) |
-| `PS3RECOMP_VK_ANISO` | patch 2032, 2095 |  |
+| `PS3RECOMP_VK_ANISO` | patch 2032, 2095 | [perf-bench.md](perf-bench.md) |
 | `PS3RECOMP_VK_ANISO_LOG` | patch 2032 |  |
 | `PS3RECOMP_VK_ASPECT` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); patch 2068 |  |
 | `PS3RECOMP_VK_BREADCRUMBS` | patch 2084 | [testing.md](testing.md) |
@@ -185,7 +185,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_DUMP_PRESENT` | patch 0001, 2098 | [SCREENSHOTS.md](../SCREENSHOTS.md), [trophies.md](trophies.md) |
 | `PS3RECOMP_VK_DUMP_PRESENTS` | patch 2047 |  |
 | `PS3RECOMP_VK_DUMP_RECT` | patch 2028 |  |
-| `PS3RECOMP_VK_DUMP_TRIGGER` | patch 2028 | [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
+| `PS3RECOMP_VK_DUMP_TRIGGER` | patch 2028 | [perf-bench.md](perf-bench.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md) |
 | `PS3RECOMP_VK_FAKE_DEVICE_LOST` | patch 2085 | [testing.md](testing.md) |
 | `PS3RECOMP_VK_FSR_SHARPNESS` | patch 2033 |  |
 | `PS3RECOMP_VK_LABELS` | patch 2065, 2066 | [testing.md](testing.md) |
