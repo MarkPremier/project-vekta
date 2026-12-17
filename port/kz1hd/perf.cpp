@@ -15,7 +15,8 @@
  * The histogram's edges are the frame times of common refresh rates (240,
  * 165, 144, 120, 90, 60 and 30 Hz). A stutter is an interval over twice the
  * window's median. The thread table is CPU time over wall time, from
- * /proc/self/task: 100% is a thread that never waited (docs/dev/measuring.md).
+ * /proc/self/task on Linux and GetThreadTimes on Windows (perf_threads.h):
+ * 100% is a thread that never waited (docs/dev/measuring.md).
  *
  * KZ_STALL_MS=<frame ms>[,<wait ms>] (default 50,20; 0 turns that part off):
  * a "[kz-stall]" line for every interval between presents of <frame ms> or
@@ -39,11 +40,10 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "perf_threads.h"
 #include "stall_log.h"
 #ifdef __linux__
-#include <dirent.h>
 #include <dlfcn.h>
-#include <unistd.h>
 #endif
 #if defined(__linux__) && __has_include(<renderdoc_app.h>)
 #include <renderdoc_app.h>
@@ -67,61 +67,10 @@ Clock::time_point s_t0, s_last;
 bool s_have_last;
 std::vector<float> s_iv;       /* the window's present intervals, ms */
 
-struct Cpu { int tid; std::string name; double secs; };
+using kz_perf::Cpu;
+using kz_perf::thread_cpu;
+using kz_perf::mem;
 std::vector<Cpu> s_cpu0;
-
-#ifdef __linux__
-/* utime + stime of every thread, from /proc/self/task/<tid>/stat */
-std::vector<Cpu> thread_cpu()
-{
-    std::vector<Cpu> v;
-    static const double hz = (double)sysconf(_SC_CLK_TCK);
-    DIR* d = opendir("/proc/self/task");
-    if (!d) return v;
-    while (dirent* e = readdir(d)) {
-        if (e->d_name[0] == '.') continue;
-        char path[64], buf[1024];
-        snprintf(path, sizeof path, "/proc/self/task/%s/stat", e->d_name);
-        FILE* f = fopen(path, "r");
-        if (!f) continue;
-        const size_t n = fread(buf, 1, sizeof buf - 1, f);
-        fclose(f);
-        buf[n] = 0;
-        /* "tid (comm) state ..." -- comm may hold spaces and parentheses */
-        char* l = strchr(buf, '(');
-        char* r = strrchr(buf, ')');
-        if (!l || !r) continue;
-        unsigned long ut = 0, st = 0;
-        /* after ") ": state, then fields 4..13, utime is field 14 */
-        if (sscanf(r + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &ut, &st) != 2) continue;
-        v.push_back({atoi(buf), std::string(l + 1, r), (ut + st) / hz});
-    }
-    closedir(d);
-    return v;
-}
-
-/* VmRSS, VmHWM (kB), Threads; the open descriptors */
-void mem(long* rss, long* hwm, long* threads, long* fds)
-{
-    *rss = *hwm = *threads = *fds = 0;
-    if (FILE* f = fopen("/proc/self/status", "r")) {
-        char line[256];
-        while (fgets(line, sizeof line, f)) {
-            sscanf(line, "VmRSS: %ld", rss);
-            sscanf(line, "VmHWM: %ld", hwm);
-            sscanf(line, "Threads: %ld", threads);
-        }
-        fclose(f);
-    }
-    if (DIR* d = opendir("/proc/self/fd")) {
-        while (dirent* e = readdir(d)) if (e->d_name[0] != '.') (*fds)++;
-        closedir(d);
-    }
-}
-#else
-std::vector<Cpu> thread_cpu() { return {}; }
-void mem(long* rss, long* hwm, long* threads, long* fds) { *rss = *hwm = *threads = *fds = 0; }
-#endif
 
 /* the fps of the slowest fraction of frames: their count over their time */
 double low_fps(const std::vector<float>& sorted, double frac)
@@ -168,19 +117,7 @@ void report_locked(const char* tag)
     fprintf(stderr, "[perf] %s: histogram ms: %s\n", tag, h.c_str());
 
     /* each thread's CPU over the window; threads born in it count from 0 */
-    std::vector<Cpu> now = thread_cpu();
-    std::vector<std::pair<double, const Cpu*>> busy;
-    for (const Cpu& c : now) {
-        double before = 0;
-        for (const Cpu& o : s_cpu0) if (o.tid == c.tid) { before = o.secs; break; }
-        busy.push_back({(c.secs - before) / secs * 100.0, &c});
-    }
-    std::sort(busy.begin(), busy.end(), [](auto& a, auto& b) { return a.first > b.first; });
-    std::string th;
-    for (size_t i = 0; i < busy.size() && i < 10 && busy[i].first >= 1.0; i++) {
-        snprintf(buf, sizeof buf, "%s%s/%d %.1f%%", i ? ", " : "", busy[i].second->name.c_str(), busy[i].second->tid, busy[i].first);
-        th += buf;
-    }
+    const std::string th = kz_perf::thread_cpu_line(s_cpu0, thread_cpu(), secs);
     if (!th.empty()) fprintf(stderr, "[perf] %s: thread CPU: %s\n", tag, th.c_str());
     long rss, hwm, threads, fds;
     mem(&rss, &hwm, &threads, &fds);

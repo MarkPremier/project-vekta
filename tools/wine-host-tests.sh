@@ -30,8 +30,8 @@ S="$P/runtime/spu"
 spu=(); for u in spu_drain spu_lockstep spu_coherency spu_workload spurs_policy spurs_job spu_tsp_weak spu_vm_pagemap \
                 spurs_policy_blob_weak spu_interp; do spu+=("$S/$u.c"); done
 
-# name, then the compile arguments after the compiler and the common flags
-build() { local name=$1; shift; "$CC" "${cflags[@]}" "$@" -o "$O/bin/$name.exe"; }
+# name, then the compile arguments after the compiler and the common flags (BUILD_CC=<compiler>: another one)
+build() { local name=$1; shift; "${BUILD_CC:-$CC}" "${cflags[@]}" "$@" -o "$O/bin/$name.exe"; }
 n=0; failed=()
 run() { local name=$1; shift; n=$((n + 1))
   if ! build "$name" "$@" >"$O/$name.build.log" 2>&1; then
@@ -80,6 +80,10 @@ if cmake -DKZ_VERSION_FILE="$KZ_ROOT/VERSION" -DKZ_PATCHSET_FILE="$P/.patchset" 
 else
   echo "FAIL test_exe_resources (build)"; tail -5 "$O/test_exe_resources.build.log"; failed+=(test_exe_resources)
 fi
+# The [perf] thread CPU and memory lines on Windows (port/kz1hd/perf_threads.h): Toolhelp32, GetThreadTimes and
+# GetThreadDescription find a named busy thread and its CPU time
+BUILD_CC="$B/x86_64-w64-mingw32-clang++" run test_perf_threads -std=gnu++17 -I "$KZ_ROOT/port/kz1hd" \
+  "$KZ_ROOT/tools/tests/test_perf_threads.cpp" -static -lpsapi
 # The CPU check (port/kz1hd/cpu_level.h, cpu_check.c): the levels of real CPUs' bits, then cpu_check.c (baseline
 # x86-64) beside a C++ static initializer (x86-64-v3) in a folder with a space: with KZ_CPU_LEVEL_MAX=2 the exe exits
 # with KZ_EXIT_CPU before the initializer, its line in KZ_LOG; otherwise it runs

@@ -8,6 +8,10 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
+  line, as on Linux (docs/dev/measuring.md).
+- `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
+  from its own page, not shipped with the port), read by `tools/perf/frametimes.py` (docs/dev/measuring.md).
 - `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:
   building a shader program or a pipeline, creating textures, a movie, a menu or loading screen, or none of those.
   A long wait for one shader gets its own `[rsx stall]` line. A stutter report then shows whether it came from the

@@ -34,13 +34,20 @@ measured from the first frame after the load to the end:
   twice the median).
 - **Histogram**, its edges at the frame times of 240, 165, 144, 120, 90, 60 and 30 Hz: how many frames would fit each
   refresh rate.
-- **CPU per thread**: each thread's CPU time (`/proc/self/task`) over the window's wall time; 100 % is a thread that
-  never waited. The main PPU thread near 100 % is the limit. Linux only: on Windows the line is not printed.
-- **Memory**: RSS, its peak, threads and open file descriptors.
+- **CPU per thread**: each thread's CPU time over the window's wall time; 100 % is a thread that never waited. The
+  main PPU thread near 100 % is the limit. Linux reads `/proc/self/task`; Windows takes the process's threads from a
+  Toolhelp32 snapshot and their kernel and user time from `GetThreadTimes`, which counts in scheduler ticks, so a window
+  of a few seconds is coarse to about a percent (`port/kz1hd/perf_threads.h`). ASSUMPTION: the tick is the default
+  15.6 ms, finer while a timer resolution is raised (`timeBeginPeriod`); not measured on Windows.
+- **Memory**: RSS, its peak, threads and open file descriptors. On Windows RSS is the working set and its peak
+  (`GetProcessMemoryInfo`), and `fds` counts the open handles (`GetProcessHandleCount`), a larger number than the
+  Linux descriptors.
 
-Threads have names on Linux: `frame clock` in the port, and `ppu <name>`, `spu <group>:<n>`, `spurs pm`,
-`spurs kernel`, `lv2 timer`, ... in the runtime (patch 3029, `prctl`). The first thread of the process, the main PPU
-thread, keeps the executable's name, the name `pgrep -x` and `pkill -x` look for.
+Threads have names: `frame clock` in the port, and `ppu <name>`, `spu <group>:<n>`, `spurs pm`, `spurs kernel`,
+`lv2 timer`, ... in the runtime (patch 3029: `prctl` on Linux, `SetThreadDescription` on Windows, read back with
+`GetThreadDescription`, Windows 10 1607 and later). On Linux the first thread of the process, the main PPU thread,
+keeps the executable's name, the name `pgrep -x` and `pkill -x` look for; on Windows the runtime names it `ppu main`
+(`ppu_thread_register_main`), and a thread with no name shows as `thread`.
 
 | Variable | What it does |
 |---|---|
@@ -53,6 +60,33 @@ thread, keeps the executable's name, the name `pgrep -x` and `pkill -x` look for
 `prof_report.py` take `--json` for the same numbers as one JSON document (`schema_version` 1). Every
 `tools/perf/route_play.sh` run also leaves `<prefix>.run.json` (`tools/perf/run_manifest.py`): the commit and whether
 the tree was dirty, the binary's sha256, the GPU and driver, and the `[kz-sys]` session header.
+
+### Windows: PresentMon
+
+The `[perf]` lines and `KZ_PERF_OUT` work on Windows too; they time each frame where the port hands it to the
+backend. [PresentMon](https://github.com/GameTechDev/PresentMon) (Intel, MIT) times the presents from outside the
+game, through the system's event tracing. Download its console program from its
+[releases page](https://github.com/GameTechDev/PresentMon/releases) (`PresentMon-<version>-x64.exe`); it is not part
+of the port. In a terminal started as administrator (or let it ask with `--restart_as_admin`), start the game, then:
+
+```bat
+PresentMon-2.6.1-x64.exe --process_name KZ1HD.exe --output_file kz.csv --timed 60 --terminate_after_timed
+```
+
+and on a machine with Python 3, in the repository:
+
+```bash
+python3 tools/perf/presentmon_csv.py kz.csv -o kz-presentmon.txt --app KZ1HD.exe
+python3 tools/perf/frametimes.py show kz-presentmon.txt
+```
+
+`presentmon_csv.py` keeps the swap chain with the most frames and writes its intervals between presents in the
+`KZ_PERF_OUT` format: the `MsBetweenPresents` column of PresentMon 2.4 and later (its column names checked against the
+2.6.1 README on 2026-12-11), `FrameTime` of 2.0 to 2.3 and `--v2_metrics` (the time between CPU frame starts, not
+strictly between presents), `msBetweenPresents` of 1.x and `--v1_metrics`. `--displayed` takes the time between frames
+that reached the screen instead (`MsBetweenDisplayChange`, or `DisplayedTime` in 2.0 to 2.3 and `--v2_metrics`: how
+long each frame stayed on screen). A `KZ_PERF_OUT` file of the same run and the PresentMon one side by side,
+`frametimes.py show a.txt b.txt`, show what the swap chain adds to the port's own intervals.
 
 ## Stall log
 
@@ -171,5 +205,17 @@ Level 4 route, loose, 17284 frames, 144 Hz game clock, headless, each run alone 
 
 - A Tracy capture of a linked build, to check the zones.
 - A soak of several hours, with and without ASan.
-- Frame times on Windows from outside the game (PresentMon): the present intervals of `perf.cpp` work there, the
-  `/proc` parts do not.
+- The thread CPU and memory lines on a real Windows machine: checked under Wine only (2026-12-11,
+  `tools/wine-host-tests.sh`, `test_perf_threads`).
+- `KZ_PROF` on Windows (scoped 2026-12-11, not built). `prof.cpp` is Linux only: a per-thread CPU-time timer sends
+  `SIGPROF`, the handler takes the interrupted instruction pointer from the signal context, and `/proc/self/maps`
+  places it. Windows has no per-thread CPU-time timer and no signal into a running thread, so its path would be a
+  sampler thread that every millisecond suspends each of the process's threads (the Toolhelp32 list of
+  `perf_threads.h`), reads its `Rip` with `GetThreadContext` (`CONTEXT_CONTROL`) and resumes it. That is wall-time
+  sampling, as `KZ_PROF_WALL=1`; skipping a thread whose `QueryThreadCycleTime` has not moved since its last sample
+  would come close to CPU-time sampling. The call stack (`KZ_PROF_STACK`) would be unwound with `RtlVirtualUnwind`
+  on a copy of the stack, as the hang watchdog in `crash_report.c` already does; the `.maps` file would list the
+  loaded modules and their bases (`EnumProcessModules`, `GetModuleInformation`), and `tools/prof_report.py` would
+  symbolize against `KZ1HD.exe` with `llvm-addr2line` instead of `addr2line` on an ELF. Roughly 200 lines in
+  `prof.cpp` and a change to `prof_report.py`: worth doing when a Windows run is slower than Linux on the same PC
+  and the `[perf]` thread lines do not say why.

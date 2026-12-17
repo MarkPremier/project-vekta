@@ -77,11 +77,11 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_POKE` | [main.cpp](../../port/kz1hd/main.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_POST_LOG` | [native_ppu/post.cpp](../../port/kz1hd/native_ppu/post.cpp) | [testing.md](testing.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_PREPARE_DATA` | [main.cpp](../../port/kz1hd/main.cpp) |  |
-| `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
-| `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
+| `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
+| `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_PROF_TRIGGER` | [prof.cpp](../../port/kz1hd/prof.cpp) | [testing.md](testing.md) |
 | `KZ_PROF_TS` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md) |
-| `KZ_PROF_WALL` | [prof.cpp](../../port/kz1hd/prof.cpp) | [performance.md](performance.md), [port-journal.md](port-journal.md) |
+| `KZ_PROF_WALL` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md) |
 | `KZ_PTRACER` | [main.cpp](../../port/kz1hd/main.cpp) | [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_RENDERDOC` | [perf.cpp](../../port/kz1hd/perf.cpp) | [measuring.md](measuring.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_RL_ACH` | [rl_bridge.cpp](../../port/kz1hd/rl_bridge.cpp) | [FEATURES.md](../FEATURES.md), [PRIVACY.md](../PRIVACY.md), [trophies.md](trophies.md) |
