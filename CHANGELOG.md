@@ -17,6 +17,12 @@ program and folder that build it. Until a release that calls itself playable
   A long wait for one shader gets its own `[rsx stall]` line. A stutter report then shows whether it came from the
   shader cache, a burst of new textures or something else. `KZ_STALL_MS` changes the limits or turns the lines off
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
+- The `[kz-stats]` lines of `play.log` now end with the game's own memory: its heap in use (`gheap=`), the largest block
+  still free for a level load (`gtop=`), its rumble slots (`rumble=`) and the level's name (`level=`). The `heap=`
+  figure before them was always the port's own allocator, not the game's heap
+  ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). `tools/perf/frametimes.py heap` makes a table of them per level, and
+  `tools/perf/soak.sh` samples them, with the CPU temperature and an optional thermal stop (`SOAK_TMAX`)
+  ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
 - A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch

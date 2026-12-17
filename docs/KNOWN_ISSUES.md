@@ -73,12 +73,17 @@ developers are linked.
   once when a rocket launcher shot exploded: an SPU job's host stack was 8 bytes off alignment. Not seen again in two
   full plays of the chapter. If it happens, keep `play.log` and the core and play on with the stack tripwire build
   (`[stackwatch]` lines): [dev/spu-stack-misalignment.md](dev/spu-stack-misalignment.md).
-- **The guest heap to watch in long sessions (2026-11-08).** Not a known fault: in a 41-minute session at 144 Hz (the
-  end of Level 3 to the start of Level 5) the game's heap rose and fell with each level load, between 63 and
-  188 MB, and ended at its highest, 188 MB; earlier sessions that day ended at 164 to 180 MB. It drops at several
-  loads, so it is not a steady leak. If a very long session ever crashes or stutters while a level loads, look
-  at it first: `KZ_STATS=1` (on in `tools/play.sh`) logs it every 2 s as `heap=` in the `[kz-stats]` lines of
-  `play.log`.
+- **The heap to watch in long sessions (2026-11-08, relabelled 2026-12-17).** Not a known fault: in a 41-minute
+  session at 144 Hz (the end of Level 3 to the start of Level 5) the port's host malloc heap rose and fell with each
+  level load, between 63 and 188 MB, and ended at its highest, 188 MB; earlier sessions that day ended at 164 to
+  180 MB. It drops at several loads, so it is not a steady leak. Those figures are `heap=` in the `[kz-stats]` lines:
+  the host allocator's bytes in use (malloc; on Windows the process's private bytes), not the game's own 184 MiB heap,
+  which lives in guest memory and which malloc never counts. From 0.9.0 the same lines end with the game's heap:
+  `gheap=` (bytes in use), `gtop=` (its top chunk, the untouched tail; blocks freed below it count in neither, so
+  after leaving a level the two add up to far less than 184 MiB), `rumble=` (rumble slots, count/capacity) and
+  `level=` (it keeps the last level's name in the menus). If a very long session ever crashes or stutters while a level loads,
+  look at `gtop=` first: `KZ_STATS=1` (on in `tools/play.sh`) logs them every 2 s in `play.log`, and
+  `tools/perf/frametimes.py heap play.log` makes a table per level.
 - **Multiplayer maps below 144 fps, and a wide field of view costs (2026-11-25).** Battlefields with the most bots
   (6 + 7, Team Deathmatch, 2560x1440, the CPU held at 4.0 GHz, two runs each): Canyon Crossing averages 108-110 fps,
   Delta Creek about 130, Park Terminal and Beachhead about 137, the other four 140-143. The limit is the game's main

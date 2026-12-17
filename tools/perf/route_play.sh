@@ -13,11 +13,16 @@
 # another name is never read, and the player's own profile would be.
 # Environment: KZ_VFS (a test VFS, never the player's: its savedata is replaced; its kz1hd_pc.ini must be the one the
 # route was recorded with, as the mouse look is replayed through mouse_invert/mouse_yaw/mouse_pitch and the FOV
-# changes what the AI sees), ROUTE_SAVE (default: <route>.profile beside the route, if there is one), WIN=1 (a window),
-# EXTRA_ENV="VAR=value ..." (more variables for the game), TOP_AT (seconds into the replay for the snapshot of the
-# other processes' CPU, default 40). Beside the log: <out>.run.json (tools/perf/run_manifest.py: commit, binary
-# hash, GPU and driver, the session header). The game runs as <binary dir>/KZ1HD-perf so that scripts which clean up with
-# pkill -x KZ1HD leave it alone; only this script's own PID is ever killed.
+# changes what the AI sees), ROUTE_SAVE (default: <route>.profile beside the route, if there is one), WIN=1 (a
+# window), EXTRA_ENV="VAR=value ..." (more variables for the game), TOP_AT (seconds into the replay for the snapshot
+# of the other processes' CPU, default 40), ROUTE_KEYS (the menu keys from the title screen into the level, instead of
+# the default START, X, UP x12, DOWN x(n-1), X, Normal: pad masks as PAD_FILE takes them, separated by spaces, "_" for
+# a space inside one, "@<s>" the seconds to hold it, else 2 s with "_" and 9 s without; for a save whose Campaign
+# opens the "game in progress" dialog, or a fresh save with KZ_UNLOCK_LEVELS=1, whose list opens on the last level;
+# the [kz-stats] level= field shows which level the keys reached). Beside the log: <out>.run.json
+# (tools/perf/run_manifest.py: commit, binary hash, GPU and driver, the session header). The game runs as <binary
+# dir>/KZ1HD-perf so that scripts which clean up with pkill -x KZ1HD leave it alone; only this script's own PID is
+# ever killed.
 set -u
 bin=$(readlink -f "$1"); route=$2; n=$3; out=$(readlink -m "$4")
 KZ_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd); export KZ_ROOT
@@ -36,7 +41,7 @@ sd=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import edition_map
 print(e.sfo_fields(sys.argv[2]).get("SAVEDATA_DIRECTORY", ""))' "$KZ_ROOT/tools" "$ROUTE_SAVE/PARAM.SFO")
 case $sd in NPUA80856|BCUS98116|NPEA00418|BCES01743) ;; *) echo "ROUTE_SAVE: no Killzone HD PARAM.SFO (SAVEDATA_DIRECTORY '$sd')"; exit 1 ;; esac
 rm -rf "$D/NPUA80856" "$D/BCUS98116" "$D/NPEA00418" "$D/BCES01743"; mkdir -p "$D"; cp -a "$ROUTE_SAVE" "$D/$sd"
-keys="0x0008 0x4000 0x4000@4$(for _ in $(seq 12); do printf ' 0x0010_20@1'; done)$(for _ in $(seq 2 "$n"); do printf ' 0x0040_20@1'; done) 0x4000@5 0x0010_20@1 0x0010_20@1 0x0010_20@1 0x0040_20@1 0x4000@5 0x4000@1"
+keys=${ROUTE_KEYS:-"0x0008 0x4000 0x4000@4$(for _ in $(seq 12); do printf ' 0x0010_20@1'; done)$(for _ in $(seq 2 "$n"); do printf ' 0x0040_20@1'; done) 0x4000@5 0x0010_20@1 0x0010_20@1 0x0010_20@1 0x0040_20@1 0x4000@5 0x4000@1"}
 run=$(dirname "$bin")/KZ1HD-perf; cmp -s "$bin" "$run" || cp -f "$bin" "$run"
 libdir="$(dirname "$bin")/lib"; [ -d "$libdir" ] && export LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cd "$V" || exit 1

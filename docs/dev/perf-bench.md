@@ -14,7 +14,16 @@ Two things make a replay leave the recorded path:
   AI see. A route replayed with another `kz1hd_pc.ini` than the one it was recorded with goes its own way from the
   first mouse move (Level 7 of the testkit: position off at frame 162 with the player's settings; at frame 6703, as on
   the recording build, with the recording's `kz1hd_pc.ini`). **Replay a route with the `kz1hd_pc.ini` it was recorded
-  with**, in a test VFS of its own.
+  with**, in a test VFS of its own. Film grain is one of those settings even though it only changes the image: the
+  grain pass (`func_0029C030`) draws only while its alpha is above 2/255, and then takes two numbers from the game's
+  global random generator per 32-pixel strip across the width the rasterizer reports (its slot 0x170), once per drawn
+  view (so twice in split screen). How many strips that is has not been measured. `film_grain = 0` writes alpha 0
+  (`port/kz1hd/native_ppu/post.cpp`) and removes all those draws, so a route recorded with grain and replayed
+  without it, or the reverse, leaves the recorded random sequence at the first frame with grain (`rng@` in its
+  signature). Keep `film_grain` the same on both sides of an A/B, and judge an A/B of `film_grain` itself on frame
+  time, not on the route's outcomes. A low setting can drop the grain too: 10 % falls under 2/255 on a level whose
+  grain strength (`Noise.Strength`) is below 0.0784. Inferred: only the defaults, one snapshot and Level 8 were read,
+  all 0.12-0.15.
 - **Loads on other threads.** The game reacts to resources that finish loading on other threads, and in a live
   recording they land on other frames than in a replay: in Level 7 a character's facial animation
   (`func_0022F6E0`) arrives in another frame, the faces' blink timer (`func_0022B220`) starts drawing from the random

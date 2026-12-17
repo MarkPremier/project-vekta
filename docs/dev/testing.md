@@ -6,10 +6,16 @@ tool answers which question, and the machine's locks: [tooling.md](tooling.md); 
 ## Headless runs
 
 `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG` runs the game with no window for SECONDS (default 60) from the run
-folder (`KZ_VFS`), with the per-wait diagnostic lines filtered out of LOG. SIGTERM is ignored by the game, so the
-script ends it with SIGKILL. `KZ_STATS=1` prints a `[kz-stats]` line every 2 s: flips, queued flips, the gap between
-flips, heap use and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock), and the GCM user
-handler's label wait (`uh=` and `uhmax=`, [wws-jm-post.md](wws-jm-post.md#the-user-handler-and-the-command-buffer-2026-11-28)).
+folder (`KZ_VFS`), with the per-wait diagnostic lines filtered out of LOG. SIGTERM is ignored by the game, so the script
+ends it with SIGKILL. `KZ_STATS=1` prints a `[kz-stats]` line every 2 s: flips, queued flips, the gap between flips, the
+host malloc heap in MiB (`heap=`: the port's own allocator, on Windows the process's private bytes; not the game's heap)
+and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock), the GCM user handler's label wait (`uh=`
+and `uhmax=`, [wws-jm-post.md](wws-jm-post.md#the-user-handler-and-the-command-buffer-2026-11-28)), and at the end the
+game's own heap (`port/kz1hd/guest_heap.h`): `gheap=` its bytes in use (gHeap 0x12F9940 +0x450, whole chunks with
+headers, the 21 MiB RSX I/O block included), `gtop=` the size of its top chunk (the untouched tail of the 184 MiB; freed blocks below it are in neither),
+`rumble=` the rumble manager's slot count and capacity, and `level=` the current level's name (GamePlayInfo +0x0C,
+spaces and `=` written as `_`; `-` before there is one), always the last field. All are 0 until the game has set them
+up. `tools/perf/frametimes.py heap <log>` turns them into a table per level.
 
 Keep test runs away from your own saves: copy `work/vfs` to `work/vfs-test` and run with `KZ_VFS=work/vfs-test`.
 Delete the test save under `gamedata/dev_hdd0/home/00000001/savedata/NPUA80856` before a scripted run from the start:

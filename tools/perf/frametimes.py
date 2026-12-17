@@ -5,6 +5,9 @@
                                                   (all windows together); with two, the change
   frametimes.py soak <dir>                         a tools/perf/soak.sh run: memory growth per
                                                   hour and fps per loop
+  frametimes.py heap <dir|game.log>                the game's heap per level from the [kz-stats]
+                                                  lines (KZ_STATS=1): gheap min/max/last, the
+                                                  smallest top chunk, host heap max, rumble slots
 
   --json (either form)                            the same numbers as one JSON document on stdout
 
@@ -108,21 +111,26 @@ def slope(xs, ys):
 def soak_data(d):
     rows = []
     with open(d + '/samples.csv') as f:
-        next(f)
+        head = f.readline().strip().split(',')   # by name: older runs have only the first six columns
         for line in f:
-            rows.append([float(v) for v in line.strip().split(',')])
+            if not line.startswith('#'):   # "# soak: thermal abort ..."
+                rows.append(dict(zip(head, (float(v) for v in line.strip().split(',')))))
     out = {'schema_version': 1, 'report': 'soak', 'dir': d, 'samples': len(rows), 'series': None, 'loops': []}
     if len(rows) < 3:
         return out
     # the first loop's level load grows memory on its own: from the first loop's end on
-    start = next((r for r in rows if r[5] >= 1), rows[0])
-    rows = [r for r in rows if r[0] >= start[0]] or rows
-    hours = [r[0] / 3600.0 for r in rows]
-    out['hours'] = (rows[-1][0] - rows[0][0]) / 3600.0
-    out['loop_count'] = int(rows[-1][5])
+    start = next((r for r in rows if r['loops'] >= 1), rows[0])
+    rows = [r for r in rows if r['t_s'] >= start['t_s']] or rows
+    hours = [r['t_s'] / 3600.0 for r in rows]
+    out['hours'] = (rows[-1]['t_s'] - rows[0]['t_s']) / 3600.0
+    out['loop_count'] = int(rows[-1]['loops'])
     out['series'] = {}
-    for i, name, unit in ((1, 'RSS', 'MB'), (4, 'VRAM', 'MB'), (2, 'threads', ''), (3, 'fds', '')):
-        ys = [r[i] for r in rows]
+    for col, name, unit in (('rss_mb', 'RSS', 'MB'), ('vram_mb', 'VRAM', 'MB'), ('threads', 'threads', ''),
+                            ('fds', 'fds', ''), ('gheap_mib', 'gheap', 'MiB'), ('gtop_mib', 'gtop', 'MiB'),
+                            ('rumble_slots', 'rumble', ''), ('cpu_c', 'CPU', 'C')):
+        if col not in rows[0]:
+            continue
+        ys = [r[col] for r in rows]
         out['series'][name] = {'unit': unit, 'first': ys[0], 'last': ys[-1], 'per_hour': slope(hours, ys)}
     with open(d + '/game.log', errors='replace') as f:
         for line in f:
@@ -151,6 +159,54 @@ def soak(d):
             print('  fps trend %+.2f per loop' % slope([l['loop'] for l in loops], fps))
 
 
+STATS_RX = re.compile(r'\[kz-stats\] t=(\d+)s .*?heap=(\d+)MB .*gheap=([\d.]+)MiB gtop=([\d.]+)MiB '
+                      r'rumble=(\d+)/(\d+) level=(\S+)')
+
+
+def heap_data(path):
+    """per level, in order of first visit; a visit is a run of lines with the same level= (a level whose name does not
+    change between two loads counts as one visit)"""
+    log = path + '/game.log' if not path.endswith('.log') else path
+    levels, last, prev_t = {}, None, 0
+    with open(log, errors='replace') as f:
+        for line in f:
+            m = STATS_RX.search(line)
+            if not m:
+                continue
+            t, host, g, top, n, cap, lvl = m.groups()
+            t, g, top = int(t), float(g), float(top)
+            v = levels.setdefault(lvl, {'level': lvl, 'visits': 0, 'samples': 0, 'seconds': 0, 'first_t': t, 'last_t': t,
+                                        'gheap_min': g, 'gheap_max': g, 'gtop_min': top, 'host_heap_max': 0,
+                                        'rumble_first': int(n), 'rumble_max': 0, 'rumble_cap_max': 0})
+            v['visits'] += lvl != last
+            v['seconds'] += t - prev_t if lvl == last else 0  # time in this level only, not in levels between visits
+            last, prev_t = lvl, t
+            v['samples'] += 1
+            v['last_t'] = t
+            v['gheap_min'], v['gheap_max'], v['gheap_last'] = min(v['gheap_min'], g), max(v['gheap_max'], g), g
+            v['gtop_min'] = min(v['gtop_min'], top)
+            v['host_heap_max'] = max(v['host_heap_max'], int(host))
+            v['rumble_last'] = int(n)
+            v['rumble_max'] = max(v['rumble_max'], int(n))
+            v['rumble_cap_max'] = max(v['rumble_cap_max'], int(cap))
+    return {'schema_version': 1, 'report': 'heap', 'log': log, 'levels': list(levels.values())}
+
+
+def heap(path):
+    d = heap_data(path)
+    if not d['levels']:
+        print('heap %s: no [kz-stats] lines with gheap= (KZ_STATS=1, a build from 0.9.0 on)' % d['log'])
+        return
+    print('heap %s (MiB; rumble = slots, first -> last, max, capacity max)' % d['log'])
+    print('  %-24s %6s %7s %9s %9s %9s %9s %9s %s' %
+          ('level', 'visits', 'minutes', 'gheap min', 'max', 'last', 'gtop min', 'host max', 'rumble'))
+    for v in d['levels']:
+        print('  %-24s %6d %7.1f %9.1f %9.1f %9.1f %9.1f %9d %d -> %d, %d, %d' %
+              (v['level'], v['visits'], v['seconds'] / 60.0, v['gheap_min'], v['gheap_max'],
+               v['gheap_last'], v['gtop_min'], v['host_heap_max'], v['rumble_first'], v['rumble_last'],
+               v['rumble_max'], v['rumble_cap_max']))
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != '--json']
     as_json = '--json' in sys.argv[1:]
@@ -166,6 +222,12 @@ def main():
             print()
         else:
             soak(args[1])
+    elif len(args) == 2 and args[0] == 'heap':
+        if as_json:
+            json.dump(heap_data(args[1]), sys.stdout, indent=1)
+            print()
+        else:
+            heap(args[1])
     else:
         print(__doc__)
         sys.exit(1)

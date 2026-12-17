@@ -312,6 +312,7 @@ def header(rows):
 NOT_ADDRESSES = {
     "port/kz1hd/main.cpp": {0x10000},                                     # a page size
     "port/kz1hd/native/6b71.c": {0x10000},                                # an SPU local-store bound
+    "port/kz1hd/guest_heap.h": {0x10000},                                 # a bound on the rumble slot count
     "port/kz1hd/native/flashmp3.c": {0x40000, 0x10600, 0x10000, 0x10010, 0x103E0, 0x10460, 0x10480},   # SPU ELF layout
     "port/kz1hd/native/jm.c": {0x10000, 0xF1000},
     "port/kz1hd/native/skin_sync.h": {0x10000},                           # the guest address floor, a ticket bound

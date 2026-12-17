@@ -97,6 +97,7 @@ extern "C" int vm_inline_ok;
 #endif
 
 #include "heap_bytes.h"   /* kz_heap_bytes: mallinfo2 from glibc 2.33, mallinfo before (the Linux folder) */
+#include "guest_heap.h"   /* kz_guest_stats_read: the game's heap, rumble slots and level for [kz-stats] */
 
 #ifdef _WIN32
 /* timeBeginPeriod: <windows.h> arrives with WIN32_LEAN_AND_MEAN set, which
@@ -651,12 +652,18 @@ static DWORD WINAPI frame_clock(LPVOID)
              * 20 ms (psgl_label_wait.cpp); uhmax: its longest wait in these 2 s */
             unsigned uh_c, uh_w, uh_d, uh_l, uh_max;
             kz_user_handler_stats(&uh_c, &uh_w, &uh_d, &uh_l, &uh_max);
-            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u uh=%u/%u/%u/%u uhmax=%.1fms skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus\n",
+            /* heap= is the host's allocator (heap_bytes.h); the game's own heap, rumble slots and level name
+             * (guest_heap.h) go at the end, level= last, so the parsers of the fields before keep working */
+            kz_guest_stats gst;
+            kz_guest_stats_read([](void*, uint32_t a) { uint32_t v; memcpy(&v, vm_base + a, 4); return __builtin_bswap32(v); },
+                                nullptr, &gst);
+            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u uh=%u/%u/%u/%u uhmax=%.1fms skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus gheap=%.1fMiB gtop=%.1fMiB rumble=%u/%u level=%s\n",
                     (unsigned long long)(now / 1000),
                     cellGcm_flip_request_count(),
                     (int)(cellGcm_flip_written_count() - cellGcm_flip_request_count()),
                     s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, uh_c, uh_w, uh_d, uh_l, uh_max / 1e3,
-                    sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max);
+                    sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max,
+                    gst.in_use / 1048576.0, gst.top / 1048576.0, gst.rumble_count, gst.rumble_cap, gst.level);
             s_present_gap_max_us = 0; s_present_n = 0;
             next_stats = now + 2000;
         }

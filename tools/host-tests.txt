@@ -128,3 +128,5 @@ tools/tests/test_menu_bg_classify.py
 tools/tests/test_vk_tex_create.sh
 tools/tests/test_rsx_tex_new.sh
 tools/tests/test_defprog_cache.sh
+tools/tests/test_guest_heap.sh
+tools/tests/test_frametimes_heap.py
