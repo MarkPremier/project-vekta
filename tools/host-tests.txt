@@ -123,3 +123,5 @@ tools/tests/test_savedata_autosave2.sh
 tools/tests/test_np_drm_hook.sh
 tools/tests/test_klic_pipe.sh
 tools/tests/test_menu_bg_classify.py
+tools/tests/test_vk_tex_create.sh
+tools/tests/test_rsx_tex_new.sh

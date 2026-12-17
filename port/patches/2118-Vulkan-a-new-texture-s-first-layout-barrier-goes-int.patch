@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 17 Dec 2026 01:24:45 -0300
+Subject: [PATCH] Vulkan: a new texture's first layout barrier goes into the
+ open batch
+
+Symptom: in Battlefields with bots (map 3, v0.7.0 measurement of
+2026-11-27) a burst of 40 to 56 new sampled images every 90 to 110 s
+came with 66 to 117 ms frames. vkAllocateMemory took about 0.15 ms per
+image, under 1% of the time lost, so the allocations alone do not
+explain it.
+
+Cause: vk_eng_texture_create moved each new image from UNDEFINED to
+GENERAL in a command buffer of its own. vk_begin() flushed the frame's
+open batch first (submitted it and waited for its fence and for the
+other slot in flight), then the barrier-only buffer was submitted and
+waited on too: two waited submits and a closed render pass per new
+texture. The first create after a batch opens drains the frame's work;
+the later ones drain small batches. How much of the burst frames this
+is has not been measured.
+
+Fix: record the barrier into the open batch through vk_batch_reserve(0),
+as vk_eng_recycled already does for colour objects. Every later user of
+the image records into the same batch after it: the uploads
+(vk_eng_upload_region, vk_batch_reserve + vkCmdCopyBufferToImage on the
+batch's buffer), the dummy cube (made and uploaded before the draw's
+vk_batch_reserve_keep) and the draw's descriptors. Anything that
+submits on its own (vk_begin) flushes the batch first, so the queue
+order keeps the barrier ahead. A failed reserve still destroys the
+image, which no command has used yet.
+
+One wait stays: a new texture that evicts a cache entry (the cache is
+full) still releases the evicted image, and vk_destroy_image flushes
+the batch and waits on it. Patch 2119's RSX_TEX_NEW_LOG line says when
+a new key evicts.
+
+PS3RECOMP_VK_TEX_SYNC=1 (default 0) restores the waited submit per
+texture, for an A/B on the same build.
+
+Checked in the game 2026-12-17 (Battlefields map 3 with bots, two 7 min
+runs each way): the texture-new time of a restart's first frame is 3.3 to
+9.6 ms against 15.1 to 51.4 ms with PS3RECOMP_VK_TEX_SYNC=1, with 48
+submits a run against 762 to 786. Under PS3RECOMP_VK_VALIDATION=1 the
+only message is the known Undefined-Value-ShaderOutputNotConsumed
+warning; no error.
+---
+ libs/video/rsx_vulkan_backend.c | 22 +++++++++++++++++-----
+ 1 file changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index f7db224..9fcbbd6 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -4251,10 +4251,22 @@ static u32 vk_eng_texture_create(void* user, rsx_be_format fmt, u32 w, u32 h,
+         goto fail;
+     o->kind = VK_ENG_TEXTURE; o->fmt = vf; o->w = w; o->h = h; o->cube = (u8)cube;
+     o->bpp = bc ? 0 : bpp; o->block = bc ? bpp : 0;
+-    /* UNDEFINED -> GENERAL for every level and face before the uploads arrive. */
+-    if (vk_begin()) goto fail;
+-    vk_barrier_image(o->im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED);
+-    if (vk_submit_and_wait()) goto fail;
++    /* UNDEFINED -> GENERAL for every level and face before the uploads arrive,
++     * recorded into the open batch as vk_eng_recycled does: the uploads and the
++     * draws that sample the image go into the same batch after it. It used to
++     * be a batch of its own, submitted and waited on, after a flush of the open
++     * batch: two GPU waits per new texture.
++     * PS3RECOMP_VK_TEX_SYNC=1 (default 0) restores that waited submit. */
++    static int sync = -1;
++    if (sync < 0) sync = rsx_vk_env_flag(getenv("PS3RECOMP_VK_TEX_SYNC")) > 0;
++    if (sync) {
++        if (vk_begin()) goto fail;
++        vk_barrier_image(o->im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED);
++        if (vk_submit_and_wait()) goto fail;
++    } else {
++        if (vk_batch_reserve(0)) goto fail;
++        vk_barrier_image(o->im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED);
++    }
+     return hd;
+ fail:
+     vk_destroy_image(&o->im);
+@@ -7772,7 +7784,7 @@ static void vk_eng_draw_body(void* user, rsx_topology topology, const void* vert
+     const VkDeviceSize ibytes = cached ? 0 : indices && index_count ? (VkDeviceSize)index_count * 4u : 0;
+     const int has_idx = cached ? index_count != 0 : ibytes != 0;
+     const VkDeviceSize ubytes = s_g.ubo.size + 2u * s_bat.ubo_align;
+-    /* The dummy cube is made (and uploaded, which submits the batch) on first
++    /* The dummy cube is made (and uploaded, which may submit the batch) on first
+      * use; do it before the reserve so nothing submits between that and the
+      * draw being recorded. */
+     if (P->cube_mask && !vk_eng_dummy_cube_view()) { vk_draw_why(12); return; }

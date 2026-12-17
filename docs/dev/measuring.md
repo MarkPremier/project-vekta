@@ -99,13 +99,23 @@ The `[kz-stall]` line names the cause that took a quarter of the frame or more a
 
 `program` is a new program pair (decompile and shader modules), `pipeline` a new pipeline variant (the driver's
 create, or the wait for a prewarm worker), `texture new` a texture's first creation and upload (`vkAllocateMemory`
-included), `texture update` a cached texture uploaded again (patch 2110 measures these on the RSX side). With none
-of them a quarter of the frame the cause is `movie` (a movie open), `2D screen` (no 3D picture: a menu or a loading
-screen) or `unaccounted` (game code, a file read, the driver or the system: not measured). The times are seconds of
-the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall]` lines (not checked on Windows).
+included; from patch 2119 also the seen hook, the write-track protect, its content hashes and the release of an
+evicted entry), `texture update` a cached texture uploaded again (patch 2110 measures these on the RSX side). With
+none of them a quarter of the frame the cause is `movie` (a movie open), `2D screen` (no 3D picture: a menu or a
+loading screen) or `unaccounted` (game code, a file read, the driver or the system: not measured). The times are
+seconds of the monotonic clock; on Linux the same clock as the `[rsx pipe]` and `[rsx stall]` lines (not checked on
+Windows).
 
 Status, 2026-12-11: built and linked on Linux and checked by the host test `tools/tests/test_stall_log.sh` only.
 Not yet run in the game and not yet built for Windows, so no `[kz-stall]` line from a real stutter is on record.
+
+Bursts of new textures (OT7, seen in Battlefields with bots every 90 to 110 s on 2026-11-27): a new texture no
+longer flushes the open batch and waits twice on the GPU for its first layout barrier (patch 2118);
+`PS3RECOMP_VK_TEX_SYNC=1` brings that back for an A/B on the same build. A new texture that evicts a cache entry
+still waits once, when the evicted image is released. `RSX_TEX_NEW_LOG=1` prints a `[rsx-tex] new` line per new
+texture cache key (location, offset, format, size, content hash) and names a live entry with the same bytes, which
+tells a texture moved in RSX memory from a new one, and the entry the key evicts, if any. Status, 2026-12-17: host
+tests only, not yet run in the game.
 
 ## Soak tests
 

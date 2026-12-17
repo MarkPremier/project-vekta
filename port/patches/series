@@ -199,3 +199,5 @@
 2114-Vulkan-on-Snapdragon-Dozen-over-Qualcomm-s-own-driver.patch
 4023-EDAT-reader-built-without-keys-an-NPD-file-is-given-.patch
 4024-sceNp-a-host-hook-gets-each-klicensee-sceNpDrmIsAvai.patch
+2118-Vulkan-a-new-texture-s-first-layout-barrier-goes-int.patch
+2119-rsx-engine-texture-new-stall-time-covers-the-whole-m.patch

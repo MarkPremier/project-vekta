@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 17 Dec 2026 01:52:02 -0300
+Subject: [PATCH] rsx engine: "texture new" stall time covers the whole miss,
+ and RSX_TEX_NEW_LOG
+
+Symptom: a frame of a new-texture burst can read "unaccounted" in the
+stall log (TK7, patch 2110) although the time went into new textures.
+
+Cause: the "texture new" timer started after the seen hook
+(rsx_texture_seen_hook) and both content hashes of the new key, and
+stopped before the release of an evicted entry, whose image destroy
+flushes and waits on the batch.
+
+Fix: start the timer before the seen hook and stop it after the
+release. A measurement change only: the numbers in "texture new" grow
+by the hashing time, nothing else changes.
+
+RSX_TEX_NEW_LOG=1 (default off) prints one line per new cache key
+(location, offset, format, size, levels, pitch, content hash) and, when
+a live entry has the same content hash, format, size, levels and cube
+flag, that entry's location and offset, and whether the new key evicts
+an entry (the cache holds RSX_DRAW_ENGINE_TEXTURE_CACHE keys): that
+release still destroys an image, and vk_destroy_image flushes the batch
+and waits on it, one waited submit per evicting new texture after patch
+2118. It is meant to tell whether the bursts of new keys every 90 to 110
+s in Battlefields are textures moved to a new offset in RSX local memory
+(ASSUMPTION: PSGL's heap compaction 0x31032C or texture eviction
+0x35B4FC; not measured). The scan over the cache runs only with the
+switch on.
+
+Run in the game 2026-12-17 with RSX_TEX_NEW_LOG=1: one [rsx-tex] line per
+new texture in every restart, no eviction.
+---
+ libs/video/rsx_draw_engine.c | 30 ++++++++++++++++++++++++++++--
+ libs/video/rsx_draw_engine.h |  2 +-
+ 2 files changed, 29 insertions(+), 3 deletions(-)
+
+diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
+index a847012..4675b37 100644
+--- a/libs/video/rsx_draw_engine.c
++++ b/libs/video/rsx_draw_engine.c
+@@ -1901,6 +1901,9 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+         evicted = g.textures[index].handle;
+     }
+ 
++    /* "texture new" counts the whole miss: the seen hook, both hashes, the
++     * create and upload, and the release of an evicted entry. */
++    const u64 t0 = eng_now_ns();
+     /* A title may recognise and rewrite a texture's bytes as it comes into
+      * use (button prompts that follow the player's device). */
+     if (rsx_texture_seen_hook) {
+@@ -1921,11 +1924,34 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+     { int readable = 0;
+       e.content_hash = eng_texture_content_hash(location, offset, span, &readable);
+       e.sparse_hash = eng_texture_sparse_hash(location, offset, span, &readable); }
+-    const u64 t0 = eng_now_ns();
++    /* RSX_TEX_NEW_LOG=1 (default off): one line per new cache key, and the
++     * live entry with the same bytes and shape if there is one (a texture
++     * moved to a new offset makes a new key). Diagnostic only. */
++    { static int log = -1;
++      if (log < 0) { const char* v = getenv("RSX_TEX_NEW_LOG"); log = v && *v && *v != '0'; }
++      if (log) {
++          u32 twin = ~0u;
++          for (u32 i = 0; i < g.n_textures && twin == ~0u; i++) {
++              const eng_texture* t = &g.textures[i];
++              if (i != index && t->handle && t->content_hash == e.content_hash && t->format == fmt &&
++                  t->width == w && t->height == h && t->levels == levels && t->cubemap == e.cubemap)
++                  twin = i;
++          }
++          /* An evicted entry is released after the upload, and its image
++           * destroy waits on the batch (vk_destroy_image -> vk_flush). */
++          char twin_s[64] = "no twin", evict_s[32] = "no evict";
++          if (twin != ~0u)
++              snprintf(twin_s, sizeof twin_s, "same bytes at loc %u off 0x%08X (entry %u)",
++                       g.textures[twin].location, g.textures[twin].offset, twin);
++          if (evicted) snprintf(evict_s, sizeof evict_s, "evicts entry %u", index);
++          fprintf(stderr, "[rsx-tex] new loc %u off 0x%08X fmt 0x%02X %ux%u lv %u pitch %u hash %016llX;"
++                  " %s; %s\n", location, offset, fmt, w, h, levels, pitch,
++                  (unsigned long long)e.content_hash, twin_s, evict_s);
++      } }
+     e.handle = eng_texture_upload(location, offset, fmt, w, h, levels, pitch,
+                                   cube, remap, depth, 0u);
+-    rsx_stall_add(RSX_STALL_TEX_NEW, t0, "texture");
+     if (e.handle && evicted) g.be->texture_release(g.be->user, evicted);
++    rsx_stall_add(RSX_STALL_TEX_NEW, t0, "texture");
+     if (e.handle || !evicted) g.textures[index] = e;
+     return e.handle;
+ }
+diff --git a/libs/video/rsx_draw_engine.h b/libs/video/rsx_draw_engine.h
+index b0fde6f..f36a67f 100644
+--- a/libs/video/rsx_draw_engine.h
++++ b/libs/video/rsx_draw_engine.h
+@@ -488,7 +488,7 @@ extern void (*rsx_texture_seen_hook)(u8* bytes, u32 fmt, u32 w, u32 h, u32 span)
+ enum {
+     RSX_STALL_PROGRAM,     /* a new program pair: decompile + shader modules */
+     RSX_STALL_PIPELINE,    /* a new pipeline variant: driver create, or waiting for a worker */
+-    RSX_STALL_TEX_NEW,     /* a texture seen for the first time: create (image, memory) + upload */
++    RSX_STALL_TEX_NEW,     /* a texture seen for the first time: hashes, create (image, memory) + upload */
+     RSX_STALL_TEX_UPDATE,  /* a cached texture the guest changed, uploaded again */
+     RSX_STALL_N
+ };
