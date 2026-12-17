@@ -21,6 +21,11 @@ Interactive Entertainment.
 | Third-party code | ps3recomp, FidelityFX, minimp3, fonts, the build toolchain | Each under its own licence, listed in [NOTICE.md](../NOTICE.md) |
 | Screenshots | `docs/screenshots/` | Captured from the port, to document what it does |
 
+The downloads also carry FFmpeg, which plays the movies: the port's own minimal build (`tools/release/build_ffmpeg.py`),
+under the LGPL-2.1-or-later, with no GPL or nonfree part and no other library built in. The port loads it at run
+time, so a player can replace it, and FFmpeg's source and the script are in the release that serves it
+([dev/deps-mirror.md](dev/deps-mirror.md), [NOTICE.md](../NOTICE.md)).
+
 ## Interoperability
 
 Recovering addresses, layouts and formulas from the game, and re-implementing some of its functions, is done only to

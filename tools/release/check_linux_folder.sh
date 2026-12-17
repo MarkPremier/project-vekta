@@ -9,6 +9,7 @@ set -eu
 [ $# = 1 ] && [ -f "$1/project-vekta" ] || { echo "usage: check_linux_folder.sh FOLDER (a Linux release folder)" >&2; exit 2; }
 f=$(cd "$1" && pwd)
 w="$f/work"
+python3 "$f/tools/release/fetch_toolchain.py" --check   # the folder holds every script its manifest names
 export KZ_LINUX_TOOLCHAIN=pinned KZ_WORK="$w" KZ_ZIG="$w/toolchain-cache/zig/zig"
 python3 "$f/tools/release/build_linux_deps.py" --cache "$w/toolchain-cache" --prefix "$w/linux-deps"
 export PATH="$w/toolchain-cache/cmake-linux/bin:$w/toolchain-cache/ninja-linux:$PATH"

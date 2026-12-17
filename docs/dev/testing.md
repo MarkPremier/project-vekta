@@ -51,6 +51,8 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   what the log shows, to check that the pause and VICTORY backgrounds stay flat over several levels (patch 2059;
   `tools/menu_bg_classify.py` judges only the frames dumped while one of them was open), that more than 8 movies
   open (patch 3033) and that the quit reaches the main menu (needs the game, a GPU and a display).
+- `tools/movie-check.sh` decodes every stream of every movie with the pinned FFmpeg the way the game does (no GPU, no
+  game run; needs the game's files); `--win` builds the Windows checker to run beside the FFmpeg DLLs on Windows.
 - `KZ_DEBUG_GIVE="ChainGun:731:0,HandGrenade:3"` gives the player weapons once per level through the game's own
   `PLAYER:AddWeapon(name, ammo, secondary)` (the last one is held) and grenades after them with
   `PLAYER:PickupAmmo(name, count, 0)` (`port/kz1hd/debug_give.h`). `ChainGun` is Rico's M224-A3.

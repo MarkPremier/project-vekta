@@ -497,6 +497,14 @@ for plat, rules in (("windows", ap.RULES + ap.RULES_WINDOWS), ("linux", ap.RULES
 check("third_party/minimp3" in refs and "third_party/fidelityfx-fsr3" in refs and "VERSION" in refs,
       f"the paths are found (minimp3, FSR 3, VERSION): {sorted(refs)}")
 
+# Every script toolchain.json's build entries name ships in both folders: fetch_toolchain.py refuses an entry whose
+# script is missing, so without it the player's first build fails (build_ffmpeg.py, 0.9.0 review, 2026-12-16).
+scripts = {e["build"] for e in ft.load(ROOT / "tools" / "release" / "toolchain.json")["components"] if "build" in e}
+check(scripts, "toolchain.json has build entries")
+for plat, rules in (("windows", ap.RULES + ap.RULES_WINDOWS), ("linux", ap.RULES + ap.RULES_LINUX)):
+    shipped = ap.collect(str(ROOT), rules)
+    check(scripts <= shipped.keys(), f"the {plat} folder ships the build scripts: missing {sorted(scripts - shipped.keys())}")
+
 r = subprocess.run([sys.executable, str(ROOT / "tools" / "release" / "assemble_payload.py"), "--dry-run", "--cache",
                     "/nonexistent"], capture_output=True, text=True)
 check(r.returncode == 1 and "not fetched from its pin" in r.stderr, f"an empty cache is refused: {r.stderr}")

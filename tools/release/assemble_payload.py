@@ -10,7 +10,7 @@ run in a clone (the player's files, the lift and the build go to its work/ like 
 
   tools/          kzbuild.py, check-game-files.py, edition_map.py, psarc_ls.py, extract_spu_modules.py and, in tools/release/,
                   firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, version_check.py, support.py, sessions.py,
-                  symbols.py, fetch_toolchain.py,
+                  symbols.py, fetch_toolchain.py, build_ffmpeg.py,
                   build_win_deps.py, toolchain.json
   re/             function_seeds.txt (the lift's seeds), eu/address_map.tsv (the EU edition's addresses)
   port/           port/kz1hd (its sources, no tests) and port/cmake/*.cmake
@@ -95,6 +95,8 @@ RULES = [
     ("tools/release/sessions.py", "tools/release/sessions.py", "file", {}),
     ("tools/release/symbols.py", "tools/release/symbols.py", "file", {}),
     ("tools/release/fetch_toolchain.py", "tools/release/fetch_toolchain.py", "file", {}),
+    # toolchain.json's FFmpeg entries name it ("build"): fetch_toolchain.py refuses them without it
+    ("tools/release/build_ffmpeg.py", "tools/release/build_ffmpeg.py", "file", {}),
     ("tools/release/build_win_deps.py", "tools/release/build_win_deps.py", "file", {}),
     ("tools/release/toolchain.json", "tools/release/toolchain.json", "file", {}),
     ("re/function_seeds.txt", "re/function_seeds.txt", "file", {}),

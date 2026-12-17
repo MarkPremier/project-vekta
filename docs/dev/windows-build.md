@@ -16,8 +16,8 @@ Patch numbers in this note are the series of that time on v0.18.0 ([patch-number
 - **Headers:** Vulkan's and FFmpeg's come from the system, copied into `work/win-headers`. Headers only:
   `vulkan-1.dll` comes with the driver, and FFmpeg is loaded at run time.
 - **FFmpeg:** `port/kz1hd/ffmpeg_dyn.h` loads the libraries the first time the game opens a movie (on Linux too). On
-  Windows the 9.x DLLs (`avcodec-63`, `avformat-63`, `avutil-61`, `swresample-7`, `swscale-10`; for example from
-  BtbN's "lgpl-shared" build) sit beside the exe. Without them (or with `KZ_NO_MOVIES=1`) the game logs it and goes on
+  Windows the 9.x DLLs (`avcodec-63`, `avformat-63`, `avutil-61`, `swresample-7`, `swscale-10`; the pinned ones are
+  the port's own build, `tools/release/build_ffmpeg.py`) sit beside the exe. Without them (or with `KZ_NO_MOVIES=1`) the game logs it and goes on
   without movies: the opening is skipped and the menu shows over black (`sail.cpp` hands a black frame in place of
   each movie, because the menu only draws after its background movie gives a frame, and reports the movie's end on
   the first frame request, not inside `cellSailPlayerStart`; see the comment at `blank_frame`).

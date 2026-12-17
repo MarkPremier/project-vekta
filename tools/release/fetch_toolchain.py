@@ -13,7 +13,8 @@ the entries by host.
 
   --host     the entries for the cross build on Linux (linux, the default on Linux), for the Windows-hosted build
              (windows, the default on Windows), for the Linux build with the pinned toolchain (native: Zig, CMake,
-             Ninja, SDL2's source and FFmpeg for Linux), or all of them; "any" entries come with linux and windows
+             Ninja, SDL2's source and FFmpeg for Linux), or all of them; "any" entries come with linux and windows;
+             "build" entries (FFmpeg's source for build_ffmpeg.py) come only with all or --only
   --cache    default work/toolchain-cache: downloads/<file>, <name>/ (the unpacked tree), fetched.json
   --fill     an entry whose sha256 is TO-FILL is fetched and its hash written into the manifest (trust on first fetch:
              compare it with the release page's published hash where there is one). Without it, TO-FILL is refused.
@@ -48,13 +49,14 @@ MANIFEST = os.path.join(HERE, "toolchain.json")
 TO_FILL, TO_CONFIRM = "TO-FILL", "TO-CONFIRM"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 NAME_RX = re.compile(r"[a-z0-9][a-z0-9.-]*")
-HOSTS = ("linux", "windows", "any", "native")
+HOSTS = ("linux", "windows", "any", "native", "build")
 ARCHIVES = ("zip", "tar.gz", "tar.xz")
 REQUIRED = ("name", "host", "version", "pin", "release_page", "url", "sha256", "archive", "license")
 SET_REQUIRED = ("name", "version", "pin", "release_page", "url", "license", "files")
 SET_OS = ("any", "linux", "windows")
 MAX_DOWNLOAD = 1 << 30
-# Where the downloads this repository re-serves live (an entry with upstream_url): its own GitHub releases.
+# Where the downloads this repository re-serves (an entry with upstream_url) or builds (an entry with build) live: its
+# own GitHub releases.
 OWN_RELEASES = "https://github.com/gustavomorinaga/project-vekta/releases/download/"
 
 
@@ -100,6 +102,11 @@ def validate(m, strict=False):
             elif up.format(**{k: v for k, v in e.items() if isinstance(v, str)}).rsplit("/", 1)[1] != \
                     x["url"].rsplit("/", 1)[1]:
                 out.append(f"{name}: url and upstream_url name different files")
+        if "build" in e and (not expand(e)["url"].startswith(OWN_RELEASES) or not os.path.isfile(
+                os.path.join(ROOT, e["build"])) or "upstream_url" in e):
+            # a download this repository builds and serves (tools/release/build_ffmpeg.py), never an upstream file
+            out.append(f"{name}: a build entry needs a url under {OWN_RELEASES}, a script in the repository and no "
+                       "upstream_url")
         if strict and e["sha256"] == TO_FILL:
             out.append(f"{name}: sha256 is {TO_FILL}")
         if strict and TO_CONFIRM in (e["pin"], e["version"], e["url"]):

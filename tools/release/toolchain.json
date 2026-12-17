@@ -134,17 +134,16 @@
   {
    "name": "ffmpeg",
    "host": "any",
-   "version": "n9.0.2-57-gd838f9f9ae",
+   "version": "9.0.3-vekta1",
    "pin": "confirmed",
-   "release_page": "https://github.com/gustavomorinaga/project-vekta/releases/tag/deps-ffmpeg-n9.0.2-57-gd838f9f9ae",
-   "url": "https://github.com/gustavomorinaga/project-vekta/releases/download/deps-ffmpeg-{version}/ffmpeg-{version}-win64-lgpl-shared-9.0.zip",
-   "upstream_url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-16-15-29/ffmpeg-{version}-win64-lgpl-shared-9.0.zip",
-   "source_git": "https://github.com/FFmpeg/FFmpeg",
-   "sha256": "bc661777e3aeb29cbd9e68f8b29a4ea1b54cc0db0373ff447085e5cb4ef307b3",
+   "release_page": "https://github.com/gustavomorinaga/project-vekta/releases/tag/deps-ffmpeg-9.0.3-vekta1",
+   "url": "https://github.com/gustavomorinaga/project-vekta/releases/download/deps-ffmpeg-{version}/ffmpeg-{version}-win64-lgpl-2.1-shared.zip",
+   "build": "tools/release/build_ffmpeg.py",
+   "sha256": "f21e6032b847d6a5fbb212c1d57f762748f769eae8cd541e15364e919340dc5f",
    "archive": "zip",
    "strip_top": true,
-   "license": "LGPL-2.1-or-later (the lgpl-shared build: headers and DLLs; its source is named in the build's own files)",
-   "about": "FFmpeg 9 for Windows, BtbN's lgpl-shared build of autobuild-2026-11-16-15-29: the headers the movie player's run-time loader compiles against, and the DLLs it loads beside the exe (avcodec-63, avformat-63, avutil-61, swresample-7, swscale-10; without them the movies are skipped). The maintainer's tested build, byte for byte, served from this repository's own release deps-ffmpeg-{version} (BtbN removes most dated builds after a while, which broke 0.5.0's release); upstream_url is where it came from. To move the pin: change version, upstream_url and sha256 here and in ffmpeg-linux, then run the deps-mirror workflow with publish (docs/dev/deps-mirror.md)."
+   "license": "LGPL-2.1-or-later (configured without gpl, nonfree or version3; build_ffmpeg.py --check-licence reads it back); its source is ffmpeg-src",
+   "about": "FFmpeg 9.0.3 for Windows, the port's own minimal build (tools/release/build_ffmpeg.py with the pinned llvm-mingw): the headers the movie player's run-time loader compiles against, and the DLLs it loads beside the exe (avcodec-63, avformat-63, avutil-61, swresample-7, swscale-10; without them the movies are skipped). Only the AVI demuxer, the MPEG-4 Part 2 and MP3 decoders and their parsers, no external library. Served from this repository's release deps-ffmpeg-{version} with FFmpeg's source (ffmpeg-src); the deps-mirror workflow builds it again and publishes it only when its SHA-256 is this pin. A change to the build is a new version, so a new tag (docs/dev/deps-mirror.md)."
   },
   {
    "name": "zig",
@@ -201,16 +200,30 @@
   {
    "name": "ffmpeg-linux",
    "host": "native",
-   "version": "n9.0.2-57-gd838f9f9ae",
+   "version": "9.0.3-vekta1",
    "pin": "confirmed",
-   "release_page": "https://github.com/gustavomorinaga/project-vekta/releases/tag/deps-ffmpeg-n9.0.2-57-gd838f9f9ae",
-   "url": "https://github.com/gustavomorinaga/project-vekta/releases/download/deps-ffmpeg-{version}/ffmpeg-{version}-linux64-lgpl-shared-9.0.tar.xz",
-   "upstream_url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-16-15-29/ffmpeg-{version}-linux64-lgpl-shared-9.0.tar.xz",
-   "sha256": "a59db9c73b941f2b3c961967419a91403b020d8e378c6d190cfa00ef8768afe8",
+   "release_page": "https://github.com/gustavomorinaga/project-vekta/releases/tag/deps-ffmpeg-9.0.3-vekta1",
+   "url": "https://github.com/gustavomorinaga/project-vekta/releases/download/deps-ffmpeg-{version}/ffmpeg-{version}-linux64-lgpl-2.1-shared.tar.xz",
+   "build": "tools/release/build_ffmpeg.py",
+   "sha256": "47526b95dc5bcb6dab5caab5672c04c8f50f3ea141045101fde791071c4f7044",
    "archive": "tar.xz",
    "strip_top": true,
-   "license": "LGPL-2.1-or-later (the lgpl-shared build: headers and shared libraries; its source is named in the build's own files)",
-   "about": "FFmpeg 9 for Linux, the same BtbN autobuild as the Windows pin: the headers the movie loader compiles against and the shared libraries it loads from beside the program (libavcodec.so.63 and the rest), so the movies play whatever FFmpeg the system has. Served from the same release of this repository as the Windows pin (deps-ffmpeg-{version}); upstream_url is BtbN's original. Move both FFmpeg pins together (docs/dev/deps-mirror.md)."
+   "license": "LGPL-2.1-or-later (configured without gpl, nonfree or version3; build_ffmpeg.py --check-licence reads it back); its source is ffmpeg-src",
+   "about": "FFmpeg 9.0.3 for Linux, the same minimal build as the Windows pin with the pinned Zig for glibc 2.31: the headers the movie loader compiles against and the shared libraries it loads from beside the program (libavcodec.so.63 and the rest). Served from the same release as the Windows pin (deps-ffmpeg-{version}); move both FFmpeg pins together (docs/dev/deps-mirror.md)."
+  },
+  {
+   "name": "ffmpeg-src",
+   "host": "build",
+   "version": "9.0.3",
+   "pin": "confirmed",
+   "release_page": "https://ffmpeg.org/download.html#releases",
+   "url": "https://github.com/gustavomorinaga/project-vekta/releases/download/deps-ffmpeg-9.0.3-vekta1/ffmpeg-{version}.tar.xz",
+   "upstream_url": "https://ffmpeg.org/releases/ffmpeg-{version}.tar.xz",
+   "sha256": "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da",
+   "archive": "tar.xz",
+   "strip_top": true,
+   "license": "LGPL-2.1-or-later for the parts build_ffmpeg.py enables (the tarball also holds GPL parts it leaves out)",
+   "about": "FFmpeg 9.0.3's release tarball, the source of the ffmpeg and ffmpeg-linux builds (tools/release/build_ffmpeg.py), served beside them for the LGPL. Its signature (ffmpeg-9.0.3.tar.xz.asc, FFmpeg's release signing key FCF986EA15E6E293A5644F10B4322F04D67658D8) was checked when it was pinned, 2026-12-11. Fetched only with --host all or --only."
   }
  ],
  "file_sets": [

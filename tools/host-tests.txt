@@ -13,6 +13,7 @@ tools/tests/test_press_badges.py
 tools/tests/test_release.py
 tools/tests/test_firstrun.py
 tools/tests/test_toolchain.py
+tools/tests/test_ffmpeg_build.py
 tools/tests/test_stage_links.py
 tools/tests/test_dlss_distribution.py
 tools/tests/test_kzbuild.py

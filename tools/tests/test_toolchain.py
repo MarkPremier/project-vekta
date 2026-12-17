@@ -4,8 +4,8 @@ sound; entries are picked by host; a download is checked against its pin, unpack
 without the top folder) and kept for the next run; a wrong hash is refused and deleted; a TO-FILL hash is refused
 unless --fill, which writes the hash into the manifest; --offline never opens a URL; unsafe archive members (an
 absolute path, "..", a zip symlink, a tar link out of the tree) are refused; build_win_deps.py names what is not
-fetched yet; an entry served from our own releases (upstream_url) is sound, and mirror_deps.py stages its upstream
-file only when the hash is the pin. No network: the downloads come from a stand-in opener."""
+fetched yet; an entry served from our own releases (upstream_url, or build for one built here) is sound, and
+mirror_deps.py stages its upstream file only when the hash is the pin. No network: the downloads come from a stand-in opener."""
 import hashlib
 import io
 import json
@@ -181,10 +181,12 @@ with tempfile.TemporaryDirectory() as tmp:
 import mirror_deps as md  # noqa: E402
 
 real = ft.load()
-for name in ("ffmpeg", "ffmpeg-linux"):
+for name in ("ffmpeg", "ffmpeg-linux", "ffmpeg-src"):
     e = next(c for c in real["components"] if c["name"] == name)
-    check("upstream_url" in e and ft.expand(e)["url"].startswith(ft.OWN_RELEASES),
-          f"{name} is served from this repository's own release")
+    check(("upstream_url" in e) != ("build" in e) and ft.expand(e)["url"].startswith(ft.OWN_RELEASES),
+          f"{name} is served from this repository's own release, downloaded upstream or built here")
+check(len({md.release_tag(ft.expand(c)["url"]) for c in real["components"] if c["name"].startswith("ffmpeg")}) == 1,
+      "FFmpeg's source and its two builds share one release")
 with tempfile.TemporaryDirectory() as td:
     tmp = pathlib.Path(td)
     data = zip_bytes({"bin/a.dll": b"dll"})
@@ -219,6 +221,15 @@ with tempfile.TemporaryDirectory() as td:
     n = len(op.calls)
     md.stage(mirrored(good), ["pkg"], str(tmp / "out4"), str(tmp / "cache"), offline=True, opener=op, out=out)
     check(len(op.calls) == n, "--offline uses the download already in the cache")
+    # an entry built here (build_ffmpeg.py) is never downloaded, only checked for the shared tag
+    both = mirrored(good)
+    both["components"].append({**both["components"][0], "name": "built", "build": "tools/release/build_ffmpeg.py"})
+    del both["components"][1]["upstream_url"]
+    check(ft.validate(both) == [], f"a build entry under our releases is sound: {ft.validate(both)}")
+    check(md.stage(both, ["pkg", "built"], str(tmp / "out5"), str(tmp / "cache"), offline=True, opener=op, out=out)
+          == "deps-pkg-1.0" and len(op.calls) == n, "a build entry joins the tag check without a download")
+    both["components"][1]["url"] = "https://example.org/built.zip"
+    check(any("build entry" in p for p in ft.validate(both)), "a build entry served from elsewhere is refused")
 
 r = subprocess.run([sys.executable, str(REL / "fetch_toolchain.py"), "--check"], capture_output=True, text=True)
 check(r.returncode == 0 and "manifest ok" in r.stdout, "--check passes on the real manifest")

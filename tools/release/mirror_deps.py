@@ -6,7 +6,9 @@ entries with an upstream_url), for the deps-mirror workflow to publish.
 
 For each named entry: the file at its upstream_url (or the one already in <cache>/downloads), refused unless its
 SHA-256 is the entry's pin, copied to <out>/<the url's file name> with a <file>.sha256 beside it (sha256sum format).
-All the names must share one release tag (the url's path after /releases/download/), which is printed last as
+An entry this repository builds (build, today the FFmpeg builds of tools/release/build_ffmpeg.py) is not downloaded:
+it only takes part in the tag check, and the workflow builds it into the same folder. All the names must share one
+release tag (the url's path after /releases/download/), which is printed last as
 `tag=<tag>` (the workflow appends it to $GITHUB_OUTPUT). The release then serves the very bytes the maintainer
 tested, under a name that never changes: a re-pin is a new tag, and an asset is never replaced.
 
@@ -44,9 +46,13 @@ def stage(manifest, names, out_dir, cache, offline=False, opener=ft.open_url, ou
     os.makedirs(dl_dir, exist_ok=True)
     for name in names:
         raw = by.get(name)
-        if raw is None or "upstream_url" not in raw:
-            raise ValueError(f"{name}: not a toolchain.json entry with an upstream_url")
+        if raw is None or not ("upstream_url" in raw or "build" in raw):
+            raise ValueError(f"{name}: not a toolchain.json entry with an upstream_url or a build")
         e = ft.expand(raw)
+        if "build" in raw:
+            tags.add(release_tag(e["url"]))
+            print(f"{name}: built by {raw['build']}", file=out)
+            continue
         up = raw["upstream_url"].format(**{k: v for k, v in raw.items() if isinstance(v, str)})
         tags.add(release_tag(e["url"]))
         fname = e["url"].rsplit("/", 1)[1]
