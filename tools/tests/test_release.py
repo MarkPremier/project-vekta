@@ -180,6 +180,10 @@ with tempfile.TemporaryDirectory() as tmp:
     (sub / "CMakeLists.txt").write_text("project(x)\n")
     (sub / "tools").mkdir()
     (sub / "tools" / "extract_jobmods.py").write_text("# left out\n")
+    fake_key = ", ".join(f"0x{i:02x}" for i in range(16))   # a stand-in, not a real key
+    for f in ("libs/filesystem/edat.c", "runtime/ppu/sdata_decrypt.h"):   # patch 4023: left out, key and all
+        (sub / f).parent.mkdir(parents=True, exist_ok=True)
+        (sub / f).write_text(f"static const unsigned char EDAT_KEY[16] = {{{fake_key}}};\n")
     git(sub, "add", ".")
     git(sub, "commit", "-q", "-m", "s")
     pin = git(sub, "rev-parse", "HEAD").strip()
@@ -204,11 +208,20 @@ with tempfile.TemporaryDirectory() as tmp:
         pinned = t.extractfile("project-vekta-1.2.3/third_party/ps3recomp.pin").read().decode().strip()
     check("project-vekta-1.2.3/third_party/ps3recomp/CMakeLists.txt" in names, "the submodule's files are in")
     check(pinned == pin, "the submodule's pinned commit is in")
-    check(not any(n.endswith("/extract_jobmods.py") for n in names), "ps3recomp's extract_jobmods.py is left out")
+    check(not any(n.endswith(("/extract_jobmods.py", "/edat.c", "/sdata_decrypt.h")) for n in names),
+          "ps3recomp's files that hold keys are left out")
     check(not any("work/" in n or "untracked" in n for n in names), "only tracked files are in")
     check(mode == 0o755, "executables keep their mode")
     sha = (tmp / "a" / (a.name + ".sha256")).read_text().split()[0]
     check(sha == hashlib.sha256(a.read_bytes()).hexdigest(), "the .sha256 matches")
+    (top / "keys.c").write_text(f"const unsigned char klic[16] = {{{fake_key}}};\n")
+    git(top, "add", "keys.c")
+    git(top, "commit", "-q", "-m", "k")
+    try:
+        pack_source.pack(top, "1.2.3", tmp / "k")
+        check(False, "a tracked file with a key-like constant is refused")
+    except SystemExit as err:
+        check("keys.c" in str(err) and "key-like" in str(err), f"a key-like constant is refused: {err}")
     (top / "run.sh").write_text("#!/bin/sh\necho changed\n")
     try:
         pack_source.pack(top, "1.2.3", tmp / "c")

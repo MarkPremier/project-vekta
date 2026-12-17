@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Use my RPCS3 install: find Killzone HD (NPUA80856, or the EU edition NPEA00418) and the PS3 system software in the player's RPCS3, and make the
-decrypted file the port needs (EBOOT.elf) by asking that same RPCS3 to decrypt a copy of it (`rpcs3 --decrypt`) in a
-folder of the port (work/prep). The data archive of the disc's package needs nothing: the port reads the game's own
-data_ps3.psarc.edat (patch 4014, tools/kzbuild.py data). A PlayStation Store copy's .edat is bound to the buyer's
-licence (licence type 2 in its header), which the port cannot open: RPCS3 then decrypts a copy of it too, into
-work/prep/data_ps3.psarc.
+decrypted files the port needs (EBOOT.elf and data_ps3.psarc) by asking that same RPCS3 to decrypt a copy of each
+(`rpcs3 --decrypt`) in a folder of the port (work/prep). The port opens no encrypted file itself (since 0.9.0, patch
+4023): the game's data_ps3.psarc.edat goes to RPCS3 and comes back as work/prep/data_ps3.psarc. A PlayStation Store
+copy's (licence type 2 or 1, bound to the buyer's .rap) is decrypted here. The disc package's (licence type 3, free)
+needs the key the game itself passes when it starts, which RPCS3 does not have: --prepare decrypts only the EBOOT and
+says `pending=key`, and the install's data step (tools/kzbuild.py data, after the build) starts the game once to get
+that key and gives it to the same RPCS3 on its input (decrypt(key=)). On Windows RPCS3 runs in a hidden console of
+its own, which console_feed.py reads for its output, and gets the key on its input from there.
 
     tools/release/rpcs3_import.py --detect  [--rpcs3 DIR] [--out FILE]
     tools/release/rpcs3_import.py --resolve [--rpcs3 DIR] [--exe PATH] [--out FILE]
@@ -13,9 +16,9 @@ work/prep/data_ps3.psarc.
 Results are `key=value` lines, on stdout or in --out (UTF-8 with a BOM, which Inno Setup reads):
   --detect   status=ok|not_found, root=, source=
   --resolve  status=ok|problems|not_found, root=, title=, game=, edat=, exe=, problem=code|text (one per line)
-  --prepare  the same, then status=ok|failed, eboot=, psarc= (a PSN copy: the decrypted copies in DIR/prep; the
-             European disc's game kept as an installed folder, dev_hdd0/game/BCES01743: its own data_ps3.psarc,
-             where it is), problem=
+  --prepare  the same, then status=ok|failed, eboot=, psarc= (the decrypted copies in DIR/prep; the European
+             disc's game kept as an installed folder, dev_hdd0/game/BCES01743: its own data_ps3.psarc, where it
+             is), pending=key (the archive is made after the build, where psarc= says), problem=
 An EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older system software
 is kept with the tested word put back (edition_map.resigned_eboot, which checks the result's SHA-256).
 Exit 0 when status=ok.
@@ -41,12 +44,15 @@ its own command line; the functions used here run on 3.8).
 import argparse
 import glob
 import hashlib
+import json
 import ntpath
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,12 +72,16 @@ EU_DISC_TITLE = "BCES01743"
 IGNORED = ("missing_disc", "no_decrypted_eboot")
 # The tested files (docs/GETTING-FILES.md, tools/check-game-files.py): (input, output, size, SHA-256)
 EBOOT = ("EBOOT.BIN", "EBOOT.elf", 19706080, "c81aa91e35a76ff7d856095c392cee98bcc4b01879d7f13e5a389c6ee2d903fc")
-# The data archive of a PSN copy: its .edat is bound to the buyer's licence (licence type 2), which the port's own EDAT
-# reader cannot open (patch 4014 opens licence type 3, the disc's package). The player's RPCS3 opens it with their .rap
-# and writes <name>.unedat; the result is the same data_ps3.psarc as the disc copy's (measured 2026-11-19).
+# The data archive: the player's RPCS3 opens the game's .edat (a PSN copy's with the buyer's .rap) and writes
+# <name>.unedat; a PSN copy's result is the same data_ps3.psarc as the disc copy's (measured 2026-11-19).
+# Measured 2026-12-11 (RPCS3 0.0.43-20623, this module's decrypt() on the US disc package's installed .edat, licence
+# type 3): with no game running RPCS3 has not the key the game passes at run time, asks for it on its input ("Enter
+# KLIC"), gets end of file and exits 0 with no file. So that .edat waits for the data step (pending, see the
+# docstring), which gives RPCS3 the key the game passed. Results are judged by SHA-256.
 PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", 3147174243,
          "341f3c61ee14836047659ebca863ab454fff14f712301ccf8e7f9029deb65d2d")
 PSARC_NAME = "data_ps3.psarc"
+EXE_RECORD = "rpcs3-exe.json"   # in work/prep: the RPCS3 route's command, for the data step (recorded_exe)
 WATCHDOG = 30
 WINDOWS = os.name == "nt"
 FLATPAK_ID = "net.rpcs3.RPCS3"
@@ -120,14 +130,25 @@ def _problem(code, detail="", **fmt):
 
 
 def edat_license(path):
-    """The licence type in an .edat's NPD header (big-endian word at 0x08): 3 = free (the disc's package, which the
-    port opens itself), 2 = local / 1 = network (a PSN copy, bound to the buyer's .rap); None when not an NPD file."""
+    """The licence type in an .edat's NPD header (big-endian word at 0x08): 3 = free (the disc's package), 2 = local /
+    1 = network (a PSN copy, bound to the buyer's .rap); None when not an NPD file."""
     try:
         with open(path, "rb") as f:
             head = f.read(12)
     except OSError:
         return None
     return int.from_bytes(head[8:12], "big") if len(head) == 12 and head[:4] == b"NPD\0" else None
+
+
+def needs_game_key(path):
+    """True for an .edat RPCS3 can decrypt only with the key the game passes at run time: licence type 3 (free, as on
+    the disc's package)."""
+    return edat_license(path) == 3
+
+
+def redact_key(text, key):
+    """text with every copy of the key's hex (either case) replaced by <key>."""
+    return re.sub(re.escape(key), "<key>", text, flags=re.I) if key else text
 
 
 def sha256(path):
@@ -166,6 +187,19 @@ def find_exe(root, given=None, home=None):
         if r.returncode == 0:
             return ["flatpak", "run", FLATPAK_ID]
     return None
+
+
+def recorded_exe(prep):
+    """The command the RPCS3 route recorded in prep (EXE_RECORD) when it left the archive to the data step, if its
+    program is still there; else None."""
+    try:
+        with open(os.path.join(prep, EXE_RECORD), encoding="utf-8") as f:
+            exe = json.load(f)
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(exe, list) and exe and all(isinstance(x, str) for x in exe) and \
+        (os.path.isfile(exe[0]) or shutil.which(exe[0]))
+    return exe if ok else None
 
 
 # -------------------------------------------------------------------------------------------------- resolve
@@ -418,8 +452,15 @@ def _stop(proc):
     try:
         if WINDOWS:
             proc.kill()
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)   # the AppImage's runtime and RPCS3 under it: our group only
+            return
+        # the AppImage's runtime and RPCS3 under it: our group only. SIGTERM first, so that the runtime unmounts
+        # the AppImage (its FUSE helper, outside the group, outlives a SIGKILL)
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(5)
+            return
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
     except OSError:
         pass
 
@@ -446,20 +487,63 @@ def _exdata_copies(cfg, hdd0):
     return names
 
 
-def _run_one(exe, cfg, src, out, prep, logf, watchdog):
+def _feed(proc, key, logf):
+    """key= runs: the key's hex and a newline on RPCS3's input, which is then closed (RPCS3 asks again after a wrong
+    key and stops at end of file). RPCS3's output reaches the log line by line with any copy of the key taken out, so
+    no file ever holds it, even when RPCS3 stops half-way."""
+    def pump():
+        for line in proc.stdout:
+            logf.write(redact_key(line.decode("utf-8", "replace"), key).encode())
+            logf.flush()
+    t = threading.Thread(target=pump, daemon=True)
+    t.start()
+    try:
+        proc.stdin.write(key.encode() + b"\n")
+        proc.stdin.close()
+    except OSError:   # RPCS3 already gone (BrokenPipeError): judged by its result like any other run
+        pass
+    return t
+
+
+def _run_one(exe, cfg, src, out, prep, logf, watchdog, key=None):
     """One RPCS3 --decrypt run on one copy (RPCS3 stops a batch at its first failure). -> (exit code, timed out)."""
     argv = _argv(exe, cfg, [src])
-    kw: dict = {"creationflags": 0x08000000} if WINDOWS else {"start_new_session": True}   # CREATE_NO_WINDOW
-    proc = subprocess.Popen(argv, cwd=prep, env=rpcs3_env(cfg), stdin=subprocess.DEVNULL, stdout=logf,
-                            stderr=subprocess.STDOUT, **kw)
+    # CREATE_NO_WINDOW: on Windows console_feed gets a console of its own with no window, never one in Windows Terminal
+    kw: dict = {"creationflags": 0x08000000} if WINDOWS else {"start_new_session": True}
+    if key:
+        kw.update(stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    else:
+        kw.update(stdin=subprocess.DEVNULL, stdout=logf)
+    if key and WINDOWS:   # RPCS3 writes on a console: console_feed gives it a hidden one and the key on its input
+        import console_feed   # here: the setup's own copy of this module (vekta.iss, {tmp}\rp) has no console_feed
+        argv = [console_feed.python_exe(), os.path.join(HERE, "console_feed.py"), "--"] + argv
+    proc = subprocess.Popen(argv, cwd=prep, env=rpcs3_env(cfg), stderr=subprocess.STDOUT, **kw)
+    try:
+        job = console_feed.kill_on_close(proc._handle) if key and WINDOWS else None   # RPCS3 under it ends with it
+    except OSError:
+        proc.kill()
+        raise
+    pump = _feed(proc, key, logf) if key else None
     t0 = time.monotonic()
-    while proc.poll() is None:
-        if not os.path.isfile(out) and time.monotonic() - t0 > watchdog:
-            _stop(proc)
-            proc.wait()
-            return proc.returncode, True
-        time.sleep(0.25)
-    return proc.returncode, False
+    timed_out = False
+    try:
+        while proc.poll() is None:
+            if not os.path.isfile(out) and time.monotonic() - t0 > watchdog:
+                _stop(proc)
+                proc.wait()
+                timed_out = True
+                break
+            time.sleep(0.25)
+    except BaseException:   # stopped (kzbuild data's SIGTERM, Ctrl+C): RPCS3 is in its own session, so stop it here
+        _stop(proc)
+        proc.wait()
+        raise
+    finally:
+        if job:
+            console_feed.close(job)
+    if pump:
+        pump.join(10)
+    return proc.returncode, timed_out
 
 
 BAD_MODULE = "Found incorrectly installed module: "
@@ -489,11 +573,21 @@ def _place(src, copy):
         shutil.copyfile(src, copy)
 
 
-def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=None, title=TITLE):
+def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=None, title=TITLE, key=None):
     """Copies each (source path, (in name, out name, size, sha)) into prep/in, runs RPCS3 --decrypt on each copy and
-    checks each output. hdd0: the player's dev_hdd0, for the licence RPCS3 may need (see _exdata_copies). Returns {"ok",
-    "files": {out name: path}, "problems"}. The copies and RPCS3's settings are removed afterwards; the good outputs
-    are moved to prep; RPCS3's own lines are kept in prep/rpcs3-decrypt.log."""
+    checks each output. hdd0: the player's dev_hdd0, for the licence RPCS3 may need (see _exdata_copies). key: the
+    32 hex digits of the key the game passed (tools/kzbuild.py data), given on RPCS3's input (on Windows through
+    console_feed.py; see the docstring) and kept out of every file. Returns {"ok", "files": {out name: path}, "problems"}. The copies and
+    RPCS3's settings are removed afterwards, also after an error; the good outputs are moved to prep; RPCS3's own
+    lines are kept in prep/rpcs3-decrypt.log."""
+    try:
+        return _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key)
+    finally:
+        for d in ("in", "rpcs3"):
+            shutil.rmtree(os.path.join(prep, d), ignore_errors=True)
+
+
+def _decrypt(exe, sources, prep, watchdog, log, hdd0, step, title, key):
     log = log or (lambda line: None)
     inp, cfg = os.path.join(prep, "in"), os.path.join(prep, "rpcs3")
     shutil.rmtree(inp, ignore_errors=True)
@@ -520,7 +614,7 @@ def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=Non
             log("rpcs3: " + " ".join(loc.redact(a) if os.path.isabs(a) else a for a in _argv(exe, cfg, [copy])))
             logf.flush()
             before = logf.tell()
-            rc, timed_out = _run_one(exe, cfg, copy, out, prep, logf, watchdog)
+            rc, timed_out = _run_one(exe, cfg, copy, out, prep, logf, watchdog, key)
             log(f"rpcs3: exit {rc}" + (f" (stopped after {watchdog} s without the file)" if timed_out else ""))
             if not os.path.isfile(out):
                 with open(logpath, "rb") as f:
@@ -549,15 +643,13 @@ def decrypt(exe, sources, prep, watchdog=WATCHDOG, log=None, hdd0=None, step=Non
             final = os.path.join(prep, out_name)
             os.replace(out, final)
             res["files"][out_name] = final
-    shutil.rmtree(inp, ignore_errors=True)
-    shutil.rmtree(cfg, ignore_errors=True)
     res["ok"] = not res["problems"]
     return res
 
 
 def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
-    """resolve(), then decrypt EBOOT.BIN (and a PSN copy's .edat) into work/prep. The result of resolve() plus "eboot"
-    (and "psarc") and status ok|failed."""
+    """resolve(), then decrypt EBOOT.BIN and the game's .edat into work/prep. The result of resolve() plus "eboot",
+    "psarc" and status ok|failed."""
     log = log or (lambda line: None)
     r = resolve(hint, exe)
     if r["status"] != "ok":
@@ -571,10 +663,16 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
         [(os.path.join(r["game"], "USRDIR", eboot[0]), eboot)]   # else kept from a last run
     psarc = os.path.join(prep, PSARC_NAME)
     in_game = r.pop("psarc", "")   # the European disc's game as an installed folder: its own data_ps3.psarc
-    psn = bool(r["edat"]) and edat_license(r["edat"]) in (1, 2)
-    if psn and not (os.path.isfile(psarc) and os.path.getsize(psarc) == archive[2] and sha256(psarc) == archive[3]):
-        log("rpcs3: the game's .edat is a PSN copy's (bound to your licence); your RPCS3 opens it too (3 GB, a minute "
-            "or two)")
+    edat = bool(r["edat"])   # every installed copy but the European disc's, which has a plain data_ps3.psarc
+    pending = edat and needs_game_key(r["edat"])
+    if pending and not os.path.isfile(psarc):
+        log("rpcs3: the game's data archive needs the key the game passes when it starts: it is made after the build")
+        with open(os.path.join(prep, EXE_RECORD), "w", encoding="utf-8") as f:
+            json.dump(r["exe"], f)   # the data step uses this RPCS3, not one found again (kzbuild.data_rpcs3)
+    elif edat and not (os.path.isfile(psarc) and os.path.getsize(psarc) == archive[2] and sha256(psarc) == archive[3]):
+        psn = edat_license(r["edat"]) in (1, 2)
+        log("rpcs3: your RPCS3 opens the game's data archive too (3 GB, a minute or two)"
+            + ("; it is a PSN copy's, bound to your licence" if psn else ""))
         want.append((r["edat"], archive))
     d = decrypt(r["exe"], want, prep, watchdog, log, r.get("dev_hdd0"), step, title) if want else \
         {"ok": True, "problems": []}
@@ -584,15 +682,17 @@ def prepare(work, hint=None, exe=None, log=None, watchdog=WATCHDOG, step=None):
     r["status"] = "ok" if d["ok"] else "failed"
     if d["ok"]:
         r["eboot"] = have
-        if psn or in_game:
-            r["psarc"] = psarc if psn else in_game
+        if edat or in_game:
+            r["psarc"] = psarc if edat else in_game
+        if pending and not os.path.isfile(psarc):
+            r["pending"] = "key"
     return r
 
 
 # -------------------------------------------------------------------------------------------------- command line
 def lines(res):
     out = [f"status={res['status']}"]
-    for k in ("root", "source", "title", "game", "edat", "eboot", "psarc"):
+    for k in ("root", "source", "title", "game", "edat", "eboot", "psarc", "pending"):
         if res.get(k):
             out.append(f"{k}={res[k]}")
     if res.get("exe"):

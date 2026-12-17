@@ -5,12 +5,14 @@ files, names an encrypted file or the .edat given as the archive by what they ar
 passes on those lines as reasons; a port folder that was moved gets a fresh build and its saved paths pointed at the
 new place; the CPU line checks this CPU against the build's x86-64 level (KZ_MARCH). No game data."""
 import importlib.util
+import json
 import os
 import pathlib
 import subprocess
 import sys
 import tempfile
 import time
+import unittest.mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
@@ -61,8 +63,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     check("still encrypted" in cgf.wrong_kind("EBOOT.elf", b"SCE\0") and "--rpcs3" in cgf.wrong_kind("EBOOT.elf",
           b"SCE\0"), "an encrypted EBOOT is named so, with the RPCS3 route")
-    check("Leave data_ps3.psarc unset" in cgf.wrong_kind("data_ps3.psarc", b"NPD\0"),
-          "the .edat given as the decrypted archive: leave it unset")
+    check("encrypted .edat" in cgf.wrong_kind("data_ps3.psarc", b"NPD\0")
+          and "Use my RPCS3 install" in cgf.wrong_kind("data_ps3.psarc", b"NPD\0"),
+          "the .edat given as the decrypted archive: named encrypted, with the RPCS3 route")
 
     # The script: the FAIL lines come first and stop it; firstrun's check step gives them as reasons
     env = dict(os.environ, KZ_GAME=str(tmp / "none"), KZ_EBOOT=str(tmp / "none"), KZ_PSARC=str(tmp / "none"))
@@ -149,6 +152,48 @@ with tempfile.TemporaryDirectory() as tmp:
                           "--work", str(tmp / "work")], capture_output=True, text=True, env=env).stdout
     check(any(ln.startswith(("ok       CPU:", "FAIL     CPU:")) and "x86-64-v4" in ln for ln in out.splitlines()),
           f"check-game-files.py --root prints the CPU line for KZ_MARCH's level: {out.splitlines()[:1]}")
+
+    # The disc package's .edat (licence type 3) and no archive: PENDING, with the archive's place in work, when an
+    # RPCS3 to make it after the build is found; else (and for a licence-2 .edat) the missing-file FAIL before the build
+    pg = tmp / "pending" / "NPUA80856"
+    (pg / "USRDIR").mkdir(parents=True)
+    bin_ = tmp / "pending" / "bin"
+    bin_.mkdir()
+    wk = tmp / "pending" / "work"
+
+    def cgf_run(licence, rpcs3):
+        (pg / "USRDIR" / "data_ps3.psarc.edat").write_bytes(b"NPD\0" + (4).to_bytes(4, "big") +
+                                                           licence.to_bytes(4, "big") + b"x" * 60)
+        rp = bin_ / "rpcs3"
+        # Windows looks for no rpcs3 on PATH (rpcs3_import.find_exe): there the RPCS3 route's record names it
+        rec = wk / "prep" / "rpcs3-exe.json"
+        if rpcs3:
+            rp.write_text("#!/bin/sh\n")
+            rp.chmod(0o755)
+            if os.name == "nt":
+                rec.parent.mkdir(parents=True, exist_ok=True)
+                rec.write_text(json.dumps([str(rp)]))
+        else:
+            rp.unlink(missing_ok=True)
+            rec.unlink(missing_ok=True)
+        env = dict(os.environ, KZ_GAME=str(pg), KZ_EBOOT=str(tmp / "none"), KZ_PSARC=str(tmp / "none.psarc"),
+                   PATH=str(bin_), HOME=str(tmp / "pending"))
+        out = subprocess.run([sys.executable, str(ROOT / "tools" / "check-game-files.py"), "--quick", "--work",
+                              str(wk)], capture_output=True, text=True, env=env).stdout
+        return [ln for ln in out.splitlines() if "data_ps3.psarc" in ln and ln[:8].strip()]
+
+    rows = cgf_run(3, True)
+    check(len(rows) == 1 and rows[0].startswith("PENDING") and str(wk / "prep" / "data_ps3.psarc") in rows[0],
+          f"licence 3 with an RPCS3: PENDING, made in work/prep: {rows}")
+    # Windows too: the data step runs RPCS3 in a hidden console there (console_feed.py)
+    game, cgf.GAME = cgf.GAME, str(pg)
+    with unittest.mock.patch.object(cgf.os, "name", "nt"):
+        check(cgf.pending_edat(), "licence 3 on Windows: pending for the data step, not refused")
+    cgf.GAME = game
+    rows = cgf_run(3, False)
+    check(len(rows) == 1 and rows[0].startswith("MISSING"), f"licence 3 and no RPCS3: refused before the build: {rows}")
+    rows = cgf_run(2, True)
+    check(len(rows) == 1 and rows[0].startswith("MISSING"), f"licence 2 (a Store copy, its .rap): still missing: {rows}")
 
 print("test_place_checks:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

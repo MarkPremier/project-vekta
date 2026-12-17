@@ -9,8 +9,9 @@ repository is in English, so that anyone can follow it.
   binaries, code lifted or decompiled from the game, extracted assets or movies, saves, keys or firmware. Numbers,
   names, structure layouts and formulas recovered from the game are fine. `tools/check-tree.sh` checks the tree.
 - **No circumvention.** No keys, no SELF decryptor and no instructions for decrypting game or firmware files. The
-  runtime's EDAT reader opening the game's own archive with the key the game passes at run time, and the installer
-  asking the player's own RPCS3 to decrypt copies, are allowed (AGENTS.md has the details).
+  installer asking the player's own RPCS3 to decrypt copies is allowed, and so is handing it, over a pipe, the key the
+  game itself passes at run time for its data archive (the disc's package); that key is never written anywhere. The
+  port itself opens no encrypted file and no download carries a key (AGENTS.md has the details).
 - **ps3recomp stays pristine.** Never edit `third_party/ps3recomp/`. A change to it is a new patch in
   `port/patches/`, named in its area's number block (`0xxx` general, `1xxx` SPU and SPURS, `2xxx` graphics, `3xxx`
   lifter and system libraries, `4xxx` input and file system, `5xxx` data and trophies) with the next free number, and

@@ -43,14 +43,20 @@ Overview: [README.md](README.md) and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md
 - **No circumvention.** The repository ships no keys (title, console or firmware), no decryptor for SELF files
   (EBOOT, PRX, SPRX) and no instructions for decrypting game or firmware files. Do not add any, and do not explain
   how to make the decrypted files; the docs only say what the player must have
-  ([docs/GETTING-FILES.md](docs/GETTING-FILES.md)). Two things are allowed, decided for 0.5.0 (#67): ps3recomp's own
-  EDAT reader opens the game's free `data_ps3.psarc.edat` with the key the game passes at run time, as a PS3 does
-  (patch 4014; the port keeps the result in `work/`), and the installer may ask the player's own RPCS3 to decrypt
-  copies of the player's files. Nothing is ever written into the player's game or RPCS3 folders. The downloads carry
-  ps3recomp, and with it its EDAT reader's fixed EDAT-format keys: say so wherever the docs talk about keys, and never
-  claim the downloads hold no key. ps3recomp's `tools/extract_jobmods.py` (its own keys, unused by the port) is left
-  out of every download (`assemble_payload.py`, `pack_source.py`), and the release scrub refuses a key-like constant
-  anywhere but the EDAT reader (`KEY_ALLOWED`). The legal reasoning is in [docs/LEGAL.md](docs/LEGAL.md).
+  ([docs/GETTING-FILES.md](docs/GETTING-FILES.md)). One thing is allowed: the installer may ask the player's own
+  RPCS3 to decrypt copies of the player's files (the EBOOT and the data archive) into `work/`; nothing is ever written
+  into the player's game or RPCS3 folders. For a data archive RPCS3 cannot open alone (the Killzone Trilogy disc's
+  package, licence type 3), the install starts the built game once in a prepare mode: the runtime takes the key the
+  game itself passes at run time (the use of that key was allowed for 0.5.0, #67) and hands it over an inherited pipe
+  to the install step, which gives it to the player's RPCS3 on its input, and to nothing else (patch 4024's hook,
+  `KZ_KLIC_PIPE` in `port/kz1hd/main.cpp`, `tools/kzbuild.py data`; decided 2026-12-11). That key is written to no
+  file, log, environment variable or command line, and no test, fixture, log, issue or pull request may hold a real one
+  (tests make theirs at run time). The runtime refuses a value that is not a pipe, but cannot tell which program reads
+  the pipe: never document or add a way to keep or show the key. Since 0.9.0 the port itself opens no
+  encrypted file and no download carries a key: ps3recomp's EDAT reader and SDATA decryptor are not built (patch 4023) and, like its `tools/extract_jobmods.py`,
+  are left out of every download (`assemble_payload.py`, `pack_source.py`; `kzbuild.LEFT_OUT`). The release scrub
+  refuses a key-like constant in any file. A change that would bring a key back (a ps3recomp bump, a patch) is
+  stopped there: leave the key out, never allow it. The legal reasoning is in [docs/LEGAL.md](docs/LEGAL.md).
 - **ps3recomp stays pristine.** Never edit `third_party/ps3recomp/` or move the pin as part of a fix. Every change
   to it is a new patch in `port/patches/`, named in its area's number block and added at the end of
   `port/patches/series`; `tools/ps3recomp-patched.sh` applies the series in order and fails on a patch that does not

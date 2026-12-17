@@ -69,7 +69,7 @@ import importlib.util  # noqa: E402
 spec = importlib.util.spec_from_file_location("cgf", ROOT / "tools" / "check-game-files.py")
 cgf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cgf)
-sizes = {label: size for label, _p, size, *_ in cgf.FILES + [cgf.PSARC_FILE]}
+sizes = {label: size for label, _p, size, *_ in cgf.FILES}
 for define, label in (("EbootSize", "EBOOT.elf"), ("PsarcSize", "data_ps3.psarc")):
     m = re.search(r'#define %s "(\d+)"' % define, text)
     check(m and int(m.group(1)) == sizes[label], f"vekta.iss {define} is check-game-files.py's size of {label}")
@@ -81,7 +81,8 @@ undel = re.search(r"(?ms)^\[UninstallDelete\](.*?)(?=^\[)", text).group(1)
 check(r'Type: files; Name: "{app}\work\vfs\dev_flash\sys\external\flashMP3.pic"' in undel and
       r'Type: dirifempty; Name: "{app}\work\vfs"' in undel,
       "uninstall removes the game's flashMP3.pic stand-in and the build's empty work\\vfs folders (#132)")
-check("'USRDIR\\data_ps3.psarc.edat'" in text, "the wizard takes the game's .edat when the archive is left empty")
+check("'USRDIR\\data_ps3.psarc.edat'" not in text and "The decrypted archive is required" in text,
+      "the wizard requires the decrypted archive: the game's .edat is not taken (patch 4023)")
 # The build in the wizard runs firstrun.py with options it has, and names its steps
 import firstrun  # noqa: E402
 opts = set(re.findall(r"' --([a-z0-9-]+)", text))
@@ -345,19 +346,16 @@ with tempfile.TemporaryDirectory() as tmp:
     for label in ("PARAM.SFO", "EBOOT.elf"):
         check(f"DIFFERENT {label}" in q.stdout, f"{label}: the right kind and size, another hash: {q.stdout}")
     check("ok       data_ps3.psarc" in q.stdout and q.returncode == 1, "the archive passes --quick; the check fails")
-    # Without a decrypted archive the game folder's own .edat is checked instead (patch 4014)
-    q = subprocess.run([sys.executable, str(ROOT / "tools/check-game-files.py"), "--quick"], capture_output=True,
-                       text=True, env=dict(env, KZ_PSARC=os.path.join(tmp, "none.psarc")))
-    check("MISSING  data_ps3.psarc.edat (required)" in q.stdout and "data_ps3.psarc (" not in q.stdout,
-          f"no archive: the game's .edat is required instead: {q.stdout}")
+    # Without a decrypted archive the game folder's .edat is not taken (patch 4023): the check names RPCS3's route
     usr = os.path.join(sw["GAME"], "USRDIR")
     os.makedirs(usr, exist_ok=True)
     with open(os.path.join(usr, "data_ps3.psarc.edat"), "wb") as f:
         f.write(b"NPD\0")
-        f.truncate(3153321376)
     q = subprocess.run([sys.executable, str(ROOT / "tools/check-game-files.py"), "--quick"], capture_output=True,
                        text=True, env=dict(env, KZ_PSARC=os.path.join(tmp, "none.psarc")))
-    check("ok       data_ps3.psarc.edat" in q.stdout, f"the game's .edat of the tested size passes --quick: {q.stdout}")
+    check("MISSING  data_ps3.psarc (required)" in q.stdout and "only the encrypted data_ps3.psarc.edat" in q.stdout
+          and "Use my RPCS3 install" in q.stdout and "ok       data_ps3.psarc.edat" not in q.stdout,
+          f"no archive: the decrypted one is required, the game's .edat named with the RPCS3 route: {q.stdout}")
 
 # The CPU question before the first page: the launcher (a dontcopy entry, first in [Files] so unpacking it reads
 # nothing before it) runs --cpu-check in InitializeSetup against the level tools/kzbuild.py builds for by default

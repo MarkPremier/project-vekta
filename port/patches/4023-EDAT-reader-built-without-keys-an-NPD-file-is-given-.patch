@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Fri, 11 Dec 2026 00:19:14 -0300
+Subject: [PATCH] EDAT reader: built without keys; an NPD file is given back
+ unopened
+
+Symptom: the downloads carried the NPDRM format's fixed keys. ps3recomp's EDAT
+reader (libs/filesystem/edat.c) and cellFsSdataOpen's decryptor
+(runtime/ppu/sdata_decrypt.h) hold them as constants, and both were compiled
+into the runtime and shipped with it.
+
+Cause: the port no longer needs either. Every install route now has the
+player's own RPCS3 decrypt the game's data_ps3.psarc.edat ahead of time, and
+the game folder the port runs from holds the decrypted data_ps3.psarc
+(tools/release/rpcs3_import.py, rpcs3_disc.py).
+
+Fix: libs/filesystem/edat_keyless.c implements edat.h with no key and no
+decryption, and CMakeLists.txt builds it instead of edat.c. edat_resolve
+returns the path unchanged and says once on stderr that the file is encrypted
+and must be given decrypted; edat_add_klicensee accepts the title's call and
+does nothing; the cache-folder functions of patch 4014 stay, unused.
+ppu_fs.cpp no longer includes sdata_decrypt.h: a local sdata_decrypt returns
+nothing, so cellFsSdataOpen takes its existing "decrypt FAILED" path.
+edat.c and sdata_decrypt.h stay in the tree, unused, so patches 4014 to 4016
+still apply; the release folders and the source archive leave both out
+(tools/release/assemble_payload.py, pack_source.py).
+
+ps3recomp's own test of edat.c (tools/test_edat_guest_klicensee.py) still
+builds that file directly and passes; it tests code the port no longer links.
+---
+ CMakeLists.txt                 |  3 ++
+ libs/filesystem/edat_keyless.c | 86 ++++++++++++++++++++++++++++++++++
+ runtime/ppu/ppu_fs.cpp         |  8 +++-
+ 3 files changed, 96 insertions(+), 1 deletion(-)
+ create mode 100644 libs/filesystem/edat_keyless.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 46714f1..b7df40c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -43,6 +43,9 @@ file(GLOB_RECURSE HLE_SOURCES
+ )
+ # Exclude test harnesses (e.g. libs/video/tests/*): they define their own main().
+ list(FILTER HLE_SOURCES EXCLUDE REGEX "/tests/")
++# edat.c decrypts EDAT files with the NPDRM format's keys; edat_keyless.c is built instead (no key, no
++# decryption: the host gives decrypted files).
++list(FILTER HLE_SOURCES EXCLUDE REGEX "/libs/filesystem/edat\\.c$")
+ 
+ # The Vulkan RSX backend is opt-in while it grows (stage V0: clear + present).
+ # It loads libvulkan at run time, so building needs only the Vulkan headers --
+diff --git a/libs/filesystem/edat_keyless.c b/libs/filesystem/edat_keyless.c
+new file mode 100644
+index 0000000..3f18ff8
+--- /dev/null
++++ b/libs/filesystem/edat_keyless.c
+@@ -0,0 +1,86 @@
++/* edat_keyless.c -- the edat.h interface with no decryption and no key.
++ *
++ * Built instead of edat.c (CMakeLists.txt leaves that file out). An EDAT or SDAT
++ * file (one that starts "NPD\0") is never decrypted here: edat_resolve hands the
++ * path back unchanged and says once, on stderr, that the file must be given
++ * already opened. The host program prepares its decrypted files ahead of time
++ * (for example with the player's own emulator), so this runtime carries none of
++ * the NPDRM format's keys. edat.c and runtime/ppu/sdata_decrypt.h stay in the
++ * tree, unused, so the patches before this one keep applying; a distribution
++ * may leave both out.
++ */
++
++#include "edat.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++static char s_cache_dir[1024];
++static void (*s_ready_hook)(const char* src, const char* dec);
++
++int edat_is_npd(const char* host_path)
++{
++    FILE* f = host_path ? fopen(host_path, "rb") : NULL;
++    if (!f) return 0;
++    uint8_t m[4] = {0};
++    size_t n = fread(m, 1, 4, f);
++    fclose(f);
++    return n == 4 && m[0] == 'N' && m[1] == 'P' && m[2] == 'D' && m[3] == 0;
++}
++
++int edat_decrypt_file(const char* in_path, const char* out_path)
++{
++    (void)out_path;
++    fprintf(stderr, "[edat] %s: this runtime does not decrypt EDAT files; give it the decrypted file\n",
++            in_path ? in_path : "(null)");
++    return -1;
++}
++
++const char* edat_resolve(const char* host_path, char* buf, size_t cap)
++{
++    (void)buf; (void)cap;
++    static char said[1024];   /* the last path reported: one line per file, not one per open */
++    if (host_path && edat_is_npd(host_path) && strcmp(said, host_path) != 0) {
++        snprintf(said, sizeof said, "%s", host_path);
++        fprintf(stderr, "[edat] %s is encrypted (NPD); this runtime does not decrypt it: give it the "
++                "decrypted file\n", host_path);
++    }
++    return host_path;
++}
++
++void edat_set_cache_dir(const char* dir)
++{
++    snprintf(s_cache_dir, sizeof s_cache_dir, "%s", dir ? dir : "");
++}
++
++static uint64_t fnv1a(uint64_t h, const char* s, size_t n)
++{
++    for (size_t i = 0; i < n && s[i]; i++) { h ^= (uint8_t)s[i]; h *= 0x100000001B3ull; }
++    return h;
++}
++
++int edat_cache_name(const char* dir, const char* host_path, const uint8_t hdr[0x90], char* buf, size_t cap)
++{
++    const char* base = host_path;
++    for (const char* p = host_path; *p; p++) if (*p == '/' || *p == '\\') base = p + 1;
++    uint64_t h = fnv1a(0xCBF29CE484222325ull, (const char*)hdr + 0x10, 0x30);
++    h = fnv1a(h ^ '/', base, (size_t)-1);
++    return (size_t)snprintf(buf, cap, "%s/%016llx.dec", dir, (unsigned long long)h) >= cap ? -1 : 0;
++}
++
++void edat_set_ready_hook(void (*fn)(const char* src, const char* dec))
++{
++    s_ready_hook = fn;   /* never called: nothing is decrypted */
++    (void)s_ready_hook;
++}
++
++void edat_add_klicensee(const uint8_t klic[16])
++{
++    (void)klic;   /* the title's call is accepted; there is nothing to decrypt with it */
++}
++
++int edat_selftest(void)
++{
++    return 0;
++}
+diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
+index 37e3745..8661132 100644
+--- a/runtime/ppu/ppu_fs.cpp
++++ b/runtime/ppu/ppu_fs.cpp
+@@ -18,7 +18,13 @@
+ #include "../../libs/filesystem/edat.h"
+ #include "ps3emu/nid.h"      /* ps3_compute_nid */
+ #include "ps3emu/guest_call.h" /* ps3_invoke_guest: AIO completion is a guest OPD */
+-#include "sdata_decrypt.h"   /* SDATA/EDAT (NPD) decryption for cellFsSdataOpen */
++/* No SDATA/EDAT decryption in this runtime (sdata_decrypt.h is not used: it holds the format's keys). An NPD file
++ * opened by cellFsSdataOpen takes the "decrypt FAILED" path below; the host gives decrypted files instead. */
++static inline uint8_t* sdata_decrypt(const uint8_t* d, size_t n, size_t* out_size)
++{
++    (void)d; (void)n; (void)out_size;
++    return nullptr;
++}
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <string.h>

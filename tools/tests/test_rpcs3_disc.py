@@ -43,6 +43,8 @@ rd.INSTALLED = {k: (len(v), sha(v)) for k, v in FILES.items() if k != "ICON0.PNG
 rd.INSTALLED_FILES, rd.INSTALLED_BYTES = len(FILES), sum(len(v) for v in FILES.values())
 ELF = b"plain EBOOT.BIN"
 ri.EBOOT = ("EBOOT.BIN", "EBOOT.elf", len(ELF), sha(ELF))
+PLAIN = b"plain data_ps3.psarc.edat"
+ri.PSARC = ("data_ps3.psarc.edat", "data_ps3.psarc.edat.unedat", len(PLAIN), sha(PLAIN))
 rd.NEED_FREE = 0
 REAL_PIN = dict(rd.PIN)
 rd.GRACE = 1
@@ -60,7 +62,7 @@ def make_pkg(path, cid=rd.CONTENT_ID, body=b"package body"):
 
 
 # A stand-in RPCS3: --headless --installpkg writes FILES under XDG_CONFIG_HOME/rpcs3/dev_hdd0/game/NPUA80856 and a log
-# with a licence line; --decrypt makes EBOOT.elf beside its input. FAKE_MODE: ok, bad (one file differs), hang
+# with a licence line; --decrypt makes EBOOT.elf (or <name>.edat.unedat) beside its input. FAKE_MODE: ok, bad (one file differs), hang
 # (installs nothing, never ends), linger (installs, then stays running).
 FAKE = r'''#!/usr/bin/env python3
 import os, sys, time, json
@@ -92,6 +94,10 @@ if args[:2] == ["--headless", "--installpkg"]:
 for i, a in enumerate(args):
     if a == "--decrypt":
         src = args[i + 1]
+        if src.endswith(".edat"):
+            with open(src + ".unedat", "wb") as f:
+                f.write(b"plain " + os.path.basename(src).encode())
+            continue
         with open(src[: src.rfind(".")] + ".elf", "wb") as f:
             elf = os.environ.get("FAKE_ELF")   # a prepared result (the re-signed copy below)
             f.write(open(elf, "rb").read() if elf else b"plain " + os.path.basename(src).encode())
@@ -178,7 +184,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check(res.get("game") == str(game) and (game / "USRDIR" / "EBOOT.BIN").is_file(), "the game is in work/prep/disc")
     check(res.get("eboot") == str(work / "prep" / "EBOOT.elf") and (work / "prep" / "EBOOT.elf").read_bytes() == ELF,
           "EBOOT.elf decrypted into work/prep")
-    check(res.get("edat", "").endswith("data_ps3.psarc.edat"), "the .edat is the installed one (the port reads it)")
+    check(res.get("edat", "").endswith("data_ps3.psarc.edat") and res.get("psarc") == str(work / "prep" / "data_ps3.psarc")
+          and res.get("pending") == "key" and "pending=key" in rd.lines(res)
+          and not (work / "prep" / "data_ps3.psarc").exists()
+          and not any("data_ps3.psarc.edat" in a for x in flog.read_text().splitlines()
+                      for a in __import__("json").loads(x)["args"]),
+          "the package's .edat (licence type 3) is left for the data step after the build: no RPCS3 run on it")
     runs = [__import__("json").loads(x) for x in flog.read_text().splitlines()]
     inst = [r for r in runs if "--installpkg" in r["args"]]
     check(inst and inst[0]["args"] == ["--headless", "--installpkg", pkg], f"exact headless argv: {inst[:1]}")
@@ -303,7 +314,8 @@ with tempfile.TemporaryDirectory() as tmp:
     c = type("C", (), {"work": str(work), "paths": {"psarc": "/old/data_ps3.psarc"}})()
     said = []
     check(firstrun.use_disc(c, str(disc), said.append) == [] and c.paths.get("eboot") == str(work / "prep" / "EBOOT.elf")
-          and c.paths.get("game") == str(game) and "psarc" not in c.paths, f"use_disc: {c.paths}")
+          and c.paths.get("game") == str(game) and c.paths.get("psarc") == str(work / "prep" / "data_ps3.psarc"),
+          f"use_disc: {c.paths}")
     saved = (work / "paths.env").read_text()
     check(str(game) in saved and "EBOOT.elf" in saved, f"use_disc saves the paths: {saved}")
     c3 = type("C", (), {"work": str(weu), "paths": {}})()
@@ -341,6 +353,9 @@ with tempfile.TemporaryDirectory() as tmp:
     args = launch.firstrun_args(str(tmp), a, environ={})
     check(args == ["--disc", str(disc), "--jobs", "4"], f"the launcher passes --disc on, over --rpcs3: {args}")
     check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.WRONG_EDITION, "the Store package: edition code")
+    check(launch.classify("data", ["the game did not pass the key of its data archive within 300 s"], 1)
+          == launch.EXIT["NO_DATA_KEY"][0] and launch.classify("data", [], 130) == launch.STOPPED,
+          "a failed data step: its own code (79), a stop still a stop")
     check(launch.classify("disc", [rd.HELP["no_pkg"]], 1) == launch.FILE_MISSING, "no package: the missing-file code")
     check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.WRONG_EDITION, "the EU package: edition code")
     check("--disc" in launch.parser().format_help(), "the launcher takes --disc")

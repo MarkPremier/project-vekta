@@ -440,7 +440,8 @@ begin
       Result := Name + ': this is the encrypted container (as EBOOT.BIN or a .sprx), not the decrypted file. ' +
         'With the game installed in RPCS3, go Back and choose "Use my RPCS3 install".'
     else if (Kind = 'PSAR') and (CompareText(ExtractFileExt(Path), '.edat') = 0) then
-      Result := Name + ': this is the .edat the package installs, not the decrypted archive.'
+      Result := Name + ': this is the encrypted .edat the package installs, not the decrypted archive. ' +
+        'With the game installed in RPCS3, go Back and choose "Use my RPCS3 install".'
     else
       Result := Name + ': this is not the right kind of file (it should start as ' + Kind + ').';
     Exit;
@@ -457,13 +458,9 @@ begin
   Result := '';
   P := FileProblem(FilesPage.Values[0], 'EBOOT.elf', 'ELF', StrToInt64('{#EbootSize}'));
   if P <> '' then Result := Result + P + #13#10;
-  { The decrypted archive is optional: without it the port reads the game folder's own USRDIR\data_ps3.psarc.edat
-    (tools/kzbuild.py data, after the build). }
-  if (FilesPage.Values[1] <> '') or not FileExists(AddBackslash(GamePage.Values[0]) + 'USRDIR\data_ps3.psarc.edat') then
-  begin
-    P := FileProblem(FilesPage.Values[1], 'data_ps3.psarc', 'PSAR', StrToInt64('{#PsarcSize}'));
-    if P <> '' then Result := Result + P + ' (Or leave it empty when the game folder has USRDIR\data_ps3.psarc.edat.)' + #13#10;
-  end;
+  { The decrypted archive is required: the port opens no .edat itself (patch 4023, since 0.9.0) }
+  P := FileProblem(FilesPage.Values[1], 'data_ps3.psarc', 'PSAR', StrToInt64('{#PsarcSize}'));
+  if P <> '' then Result := Result + P + #13#10;
 end;
 
 { An empty file field gets the file of that name next to one already picked, or in the game's USRDIR }
@@ -623,8 +620,8 @@ begin
   SourcePage := CreateInputOptionPage(wpSelectTasks, 'Your game',
     'From your RPCS3, your game disc, or files you pick.',
     'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) in dev_hdd0\game: your RPCS3 ' +
-    'then decrypts a copy of the game''s EBOOT during the build. A disc copy or disc image (.iso), even one in ' +
-    'RPCS3''s list, goes through "From my disc". Your folders are only read.', True, False);
+    'then decrypts a copy of the game''s EBOOT and data archive during the build. A disc copy or disc image (.iso), ' +
+    'even one in RPCS3''s list, goes through "From my disc". Your folders are only read.', True, False);
   SourcePage.Add('Use my RPCS3 install');
   SourcePage.Add('I will pick the game folder and the decrypted files myself');
   { One line at 125% too: OptionListHeight counts one line per item (two lines put the list in a scroll box) }
@@ -664,7 +661,7 @@ begin
     'Pick the disc''s folder: it holds PS3_GAME (and PS3_EXTRA on Killzone Trilogy). A disc image (.iso): ' +
     'right-click it, Open with, Windows Explorer, and pick the drive it opens as; or extract it with 7-Zip and pick ' +
     'the folder with PS3_GAME. Setup only reads it. The build downloads the official RPCS3 (37 MB, from its GitHub ' +
-    'releases), which installs or decrypts the game''s files into the install folder: about 4 GB more disk. Your ' +
+    'releases), which installs or decrypts the game''s files into the install folder: about 7 GB more disk. Your ' +
     '7-Zip unpacks it on Windows 10, or 7-Zip''s own 7zr.exe (0.6 MB), downloaded too.', False, '');
   DiscPage.Add('Disc folder (with PS3_GAME in it):');
   GamePage := CreateInputDirPage(DiscPage.ID, 'Your game',
@@ -675,11 +672,11 @@ begin
   GamePage.Add('Installed game folder ({#TitleId}):');
   FilesPage := CreateInputFilePage(GamePage.ID, 'Your decrypted files',
     'Files made from your own game.',
-    'Decrypted, as docs/GETTING-FILES.md says: not EBOOT.BIN. The data archive may stay empty: the ' +
-    'port then reads the game folder''s own data_ps3.psarc.edat, with the key the game passes when it starts. ' +
-    'Setup only reads these files.');
+    'Decrypted, as docs/GETTING-FILES.md says: not EBOOT.BIN, not data_ps3.psarc.edat. The port opens no ' +
+    'encrypted file: with the game installed in RPCS3, go Back and choose "Use my RPCS3 install", which makes ' +
+    'both. Setup only reads these files.');
   FilesPage.Add('EBOOT.elf (the game''s executable, decrypted):', 'ELF files (*.elf)|*.elf|All files|*.*', '.elf');
-  FilesPage.Add('data_ps3.psarc (optional: the data archive, decrypted; empty = the game''s own .edat):', 'PSARC files (*.psarc)|*.psarc|All files|*.*', '.psarc');
+  FilesPage.Add('data_ps3.psarc (the data archive, decrypted):', 'PSARC files (*.psarc)|*.psarc|All files|*.*', '.psarc');
   CreateDlssPage(FilesPage.ID);
   GamePage.Values[0] := Pick('GAME', 'Game');
   DiscPage.Values[0] := Pick('DISC', 'Disc');
@@ -1036,7 +1033,7 @@ function RpcsFile(Name: String): String;
 begin
   if Name = 'EBOOT.elf' then Result := 'the game''s EBOOT'
   else if Name = 'data_ps3.psarc.edat.unedat' then
-    Result := 'the data archive of your PlayStation Store copy (3 GB: a minute or more)'
+    Result := 'the game''s data archive (3 GB: a minute or more)'
   else Result := Name;
 end;
 

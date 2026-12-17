@@ -606,6 +606,50 @@ try:
 finally:
     em.EDITIONS["US"] = real_us
 
+# An install up to 0.8.x (the disc or the disc package) left KZ_PSARC unset and used the plaintext the port had
+# decrypted and checked in work/edat-cache. Since 0.9.0 the port decrypts nothing (patch 4023): the first run checks
+# that plaintext again and moves it to work/prep/data_ps3.psarc. A stand-in archive; the US size and hash swapped.
+fake_psarc = b"PSAR" + bytes(range(60))
+real_us = dict(em.EDITIONS["US"])
+em.EDITIONS["US"]["psarc"] = (len(fake_psarc), hashlib.sha256(fake_psarc).hexdigest())
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        root, game = fake_tree(tmp)
+        (game / "data_ps3.psarc").unlink(missing_ok=True)
+        cache = root / "work" / "edat-cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        dec = cache / "0123456789abcdef.dec"
+        dec.write_bytes(fake_psarc[:-1] + b"X")
+        (cache / "data_ps3.psarc.ok").write_text(f"{dec}\n")
+        c = ctx(root, game)
+        check(firstrun.before_check(c) is None and dec.is_file() and c.paths["psarc"] == str(game / "data_ps3.psarc"),
+              "an earlier plaintext that is not the tested archive is left where it is")
+        dec.write_bytes(fake_psarc)
+        c = ctx(root, game)
+        said = firstrun.before_check(c)
+        made = root / "work" / "prep" / "data_ps3.psarc"
+        check(said and "earlier version" in said and c.paths["psarc"] == str(made) and made.read_bytes() == fake_psarc
+              and not dec.exists(), f"an upgrade takes the checked plaintext of work/edat-cache: {said} {c.paths}")
+        check(firstrun.before_check(c) is None, "and leaves a given data_ps3.psarc alone")
+        # --disc on an upgrade: that archive is taken before the disc route runs, whose Windows guard looks for it
+        made.replace(dec)
+        seen = []
+
+        def disc_prepare(work, disc, log=None, step=None):
+            seen.append(os.path.isfile(os.path.join(work, "prep", "data_ps3.psarc")))
+            return {"status": "problems", "problems": [{"text": "stand-in"}]}
+        real_disc, so = firstrun.rpcs3_disc, sys.stdout
+        firstrun.rpcs3_disc = lambda: type("M", (), {"prepare": staticmethod(disc_prepare)})
+        sys.stdout, real_err, sys.stderr = io.StringIO(), sys.stderr, io.StringIO()
+        try:
+            firstrun.main(["--root", str(root), "--game", str(game), "--disc", str(tmp / "disc")])
+        finally:
+            firstrun.rpcs3_disc, sys.stdout, sys.stderr = real_disc, so, real_err
+        check(seen == [True] and made.read_bytes() == fake_psarc, f"--disc sees the upgrade's archive in work/prep: {seen}")
+finally:
+    em.EDITIONS["US"] = real_us
+
 # issue #193 (second report): on Windows os.replace fails while the setup reads the status file; the RESULT line
 # must still arrive (it was lost with the two lines before it, and the setup's page waited for ever)
 with tempfile.TemporaryDirectory() as tmp:
@@ -627,6 +671,23 @@ with tempfile.TemporaryDirectory() as tmp:
         firstrun.os.replace = real_replace
     check(open(st).read().splitlines()[:2] == ["LOG x.log", "RESULT ok=1 step=- elapsed=202"],
           f"the RESULT line survives a status file held open for a while: {open(st).read()!r}")
+
+# The disc package's archive is made by the data step, after the lift and the build: its appearing must not make the
+# next run lift again (the lift's marker follows the game and the EBOOT only), and the stamp takes the new archive.
+names = [st.name for st in firstrun.STEPS]
+check(names.index("data") > names.index("compile"), f"data runs after the build: {names}")
+check([st.keys for st in firstrun.STEPS if st.name == "lift"][0][0] == "game", "the lift's marker leaves the archive out")
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t)
+    (t / "g").mkdir()
+    (t / "EBOOT.elf").write_bytes(b"elf")
+    c = firstrun.Ctx(root=str(ROOT), paths={"game": str(t / "g"), "eboot": str(t / "EBOOT.elf"),
+                                            "psarc": str(t / "data_ps3.psarc")}, work=str(t / "work"))
+    g0, f0 = c.part("game"), c.part("files")
+    (t / "data_ps3.psarc").write_bytes(b"PSAR")
+    [st for st in firstrun.STEPS if st.name == "data"][0].after(c)
+    check(c.part("files") != f0 and firstrun.Ctx(root=str(ROOT), paths=dict(c.paths), work=c.work).part("game") == g0,
+          "after the data step the files' hash is taken again, and the lift's stays the same")
 
 print("test_firstrun:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

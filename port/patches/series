@@ -197,3 +197,5 @@
 2113-Vulkan-pipelines.list-is-cleaned-at-start-and-unused.patch
 3042-cellSaveData-AutoSave2-passes-AutoSave-the-game-s-po.patch
 2114-Vulkan-on-Snapdragon-Dozen-over-Qualcomm-s-own-driver.patch
+4023-EDAT-reader-built-without-keys-an-NPD-file-is-given-.patch
+4024-sceNp-a-host-hook-gets-each-klicensee-sceNpDrmIsAvai.patch

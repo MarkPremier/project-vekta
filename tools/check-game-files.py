@@ -4,7 +4,8 @@
     tools/check-game-files.py [--quick] [--root DIR] [--work DIR]
 
 Reads the paths from the same environment variables as tools/env.sh (KZ_GAME, KZ_EBOOT, KZ_PSARC),
-with the same defaults under Game/. Each file is checked by size and SHA-256 (--quick: size and
+with the same defaults under Game/. A missing data_ps3.psarc whose game folder holds the disc package's .edat (licence
+type 3) is PENDING, not missing: the first run's data step makes it after the build (Linux). Each file is checked by size and SHA-256 (--quick: size and
 magic only, skipping the 3 GB archive's hash). Prints one line per file and what to do about a mismatch; exits 1
 if a required file is missing or different. Standard library only; reads, never writes.
 
@@ -33,14 +34,11 @@ except ValueError:
     EDITION = "US"
 ED = edition_map.EDITIONS[EDITION]
 
-# The data archive: the player's decrypted data_ps3.psarc when there is one (as up to 0.4.0), else the installed
-# game's data_ps3.psarc.edat, which the port opens itself (tools/kzbuild.py data, patch 4014).
+# The data archive: the decrypted data_ps3.psarc. The port opens no encrypted file (patch 4023, since 0.9.0): the
+# installed game's data_ps3.psarc.edat is decrypted by the player's RPCS3 (firstrun.py --rpcs3 or --disc).
 PSARC = os.environ.get("KZ_PSARC", os.path.join(ROOT, "Game", "data_ps3.psarc"))
-PSARC_FILE = ("data_ps3.psarc", PSARC, *ED["psarc"], b"PSAR", True,
-              "a decrypted data archive (a PSARC); without one the port reads the game's own data_ps3.psarc.edat")
-EDAT_FILE = ("data_ps3.psarc.edat", os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat"), *ED["edat"], b"NPD\x00", True,
-             "the installed game's data archive, USRDIR/data_ps3.psarc.edat, as the package or RPCS3 installs it")
-ARCHIVE = PSARC_FILE if os.path.isfile(PSARC) else EDAT_FILE
+ARCHIVE = ("data_ps3.psarc", PSARC, *ED["psarc"], b"PSAR", True,
+           "the decrypted data archive (a PSARC), made by your RPCS3 from the game's USRDIR/data_ps3.psarc.edat")
 
 # (label, path, size, sha256, magic, required, what it is)
 FILES = [
@@ -156,7 +154,8 @@ def cpu_line(have, need):
 
 
 RPCS3_ROUTE = ("when the game is installed in RPCS3, run the first run again (scripts/run.cmd, scripts/run.sh or "
-               "install.sh) and choose \"Use my RPCS3 install\": your RPCS3 makes the decrypted copies")
+               "install.sh) and choose \"Use my RPCS3 install\" (\"From my disc\" with the disc's package): RPCS3 "
+               "makes the decrypted copies")
 
 
 def folder_note(label, path):
@@ -169,15 +168,6 @@ def folder_note(label, path):
     return f"{path} is a folder; give the file {label} itself"
 
 
-def edat_license(path):
-    """The licence type in an .edat's NPD header (big-endian word at 0x08): 3 = free (the Killzone Trilogy disc's
-    package, which the port opens itself), 2 = local and 1 = network (a PlayStation Store copy, bound to the buyer's
-    .rap, which only the player's RPCS3 can open); None when the file is not NPD."""
-    with open(path, "rb") as f:
-        head = f.read(12)
-    return int.from_bytes(head[8:12], "big") if len(head) == 12 and head[:4] == b"NPD\0" else None
-
-
 def wrong_kind(label, head):
     """What to say about a file that starts with the wrong bytes, by what it is instead."""
     if head == b"SCE\0":
@@ -185,8 +175,7 @@ def wrong_kind(label, head):
                 "installed in RPCS3, `firstrun.py --rpcs3` (offered by scripts/run.cmd, scripts/run.sh and "
                 "install.sh) has your RPCS3 decrypt a copy")
     if head == b"NPD\0" and label == "data_ps3.psarc":
-        return ("this is the .edat the package installs. Leave data_ps3.psarc unset (KZ_PSARC, the setup's field "
-                "empty): the port then reads the game folder's own data_ps3.psarc.edat")
+        return f"this is the encrypted .edat the package installs, not its decrypted copy; {RPCS3_ROUTE}"
     return f"it starts with {head.hex()}"
 
 
@@ -207,6 +196,17 @@ def moved_note(path, root):
             f"files again ({how}), and the saved paths are written anew")
 
 
+def pending_edat():
+    """The game's .edat is the disc package's (licence type 3), whose archive the first run's data step makes after
+    the build (tools/kzbuild.py data)."""
+    try:
+        with open(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat"), "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return False
+    return head[:4] == b"NPD\0" and int.from_bytes(head[8:12], "big") == 3
+
+
 def main():
     args = sys.argv[1:]
     quick = "--quick" in args
@@ -223,9 +223,26 @@ def main():
             bad = bad or line.startswith("FAIL")
     for label, path, size, digest, magic, required, what in FILES:
         tag = "required" if required else "optional"
+        no_rpcs3 = False
+        if not os.path.isfile(path) and label == "data_ps3.psarc" and pending_edat():
+            import kzbuild
+            e = kzbuild.resolve(dict(os.environ, **({"KZ_WORK": opt("--work")} if opt("--work") else {})))
+            if kzbuild.data_rpcs3(e):   # found now, not an hour later after the build
+                print("PENDING  data_ps3.psarc: the game's data_ps3.psarc.edat (the disc's package) needs the key the "
+                      f"game passes when it starts; the first run's data step makes {kzbuild.data_target(e)} with "
+                      "your RPCS3, after the build")
+                continue
+            no_rpcs3 = True
         if not os.path.isfile(path):
             where = folder_note(label, path) if os.path.isdir(path) else \
                 f"nothing at {path}" + moved_note(path, opt("--root"))
+            if no_rpcs3:
+                where += ("\n         the game's data_ps3.psarc.edat (the disc's package) is decrypted after the build "
+                          "by RPCS3 with the key the game passes, and no RPCS3 was found: install RPCS3 (" +
+                          ("rpcs3.exe in the RPCS3 folder the game is in" if os.name == "nt" else
+                           "rpcs3 on PATH or an AppImage") + f"), or {RPCS3_ROUTE}")
+            elif label == "data_ps3.psarc" and os.path.isfile(os.path.join(GAME, "USRDIR", "data_ps3.psarc.edat")):
+                where += f"\n         the game folder has only the encrypted data_ps3.psarc.edat; {RPCS3_ROUTE}"
             print(f"MISSING  {label} ({tag}): {where}\n         expected: {what}")
             bad |= required
             continue
@@ -235,14 +252,6 @@ def main():
         if magic and head != magic:
             print(f"WRONG    {label}: {path}: {wrong_kind(label, head)}\n         expected: {what}")
             bad |= required
-            continue
-        if label == "data_ps3.psarc.edat" and edat_license(path) in (1, 2):
-            print(f"WRONG    {label}: {path} is the PlayStation Store copy's archive, bound to your licence "
-                  f"(licence type {edat_license(path)}), which the port cannot open itself. Run the first run again "
-                  "(scripts/run.cmd, scripts/run.sh or install.sh) and choose \"Use my RPCS3 install\": your RPCS3 opens a copy of it "
-                  "with your licence (.rap) into data_ps3.psarc\n         expected: the disc package's .edat (licence "
-                  "type 3), or a decrypted data_ps3.psarc")
-            bad = True
             continue
         if size is not None and got_size != size:
             print(f"WRONG    {label}: {path} is {got_size} bytes, the tested file is {size}\n         expected: {what}")

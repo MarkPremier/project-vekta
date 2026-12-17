@@ -26,15 +26,17 @@ written to work/paths.env, which tools/env.sh reads, so tools/play.sh and the ot
 exports (a variable set in the environment still wins).
 
 --rpcs3 [DIR] (tools/release/rpcs3_import.py): the installed game folder and its data_ps3.psarc.edat
-are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN into
-work/prep (checked by SHA-256), and of the .edat too for a PlayStation Store copy (bound to the buyer's licence, which
-the port cannot open); those paths are then saved like any others. --interactive offers it
+are taken from the player's RPCS3 (DIR, else the usual places), and that RPCS3 decrypts a copy of EBOOT.BIN and of the
+.edat into work/prep (checked by SHA-256; the port opens no encrypted file itself since 0.9.0, patch 4023); those
+paths are then saved like any others. The disc package's .edat (licence type 3) needs the key the game passes when it
+starts: its archive is made in the data step, after the build. --interactive offers it
 when an RPCS3 with the game is found and no paths were saved before. A copy of the European disc kept as an installed
 folder (dev_hdd0/game/BCES01743) is taken too, with its own data_ps3.psarc read where it is.
 
 --disc PATH (tools/release/rpcs3_disc.py): the Killzone Trilogy disc's folder or its PS3_EXTRA package, with no RPCS3
 installed: the official RPCS3, downloaded at a pinned version and SHA-256 into work/toolchain-cache/rpcs3, installs
-the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/prep; the paths are saved like --rpcs3's.
+the package into work/prep/disc and decrypts a copy of its EBOOT.BIN into work/prep; its data_ps3.psarc.edat is
+decrypted by the same RPCS3 in the data step, after the build; the paths are saved like --rpcs3's.
 A folder copy of the European Killzone disc (BCES-01743) needs no install: only its EBOOT.BIN is decrypted, and its
 data_ps3.psarc is used where it is.
 
@@ -44,7 +46,8 @@ the lift, that what it made is still there as it left it (the sources' count and
             below the x86-64 level the build is made for, which ends --interactive without asking again). Before
             it, an EBOOT.elf that is the tested one but for the SDK version word of a copy signed again for an older
             system software is made into the tested file in work/prep/EBOOT.elf, which is used instead
-            (before_check; tools/edition_map.py resigned_eboot)
+            (before_check; tools/edition_map.py resigned_eboot). With no data_ps3.psarc given, the archive an
+            earlier version prepared in work/edat-cache is checked by SHA-256 and moved to work/prep (legacy_archive)
   venv      work/venv with CMake, Ninja and ps3recomp's Python packages (pip: the one step that downloads; Linux
             with the system's compilers only: not on Windows nor with KZ_LINUX_TOOLCHAIN=pinned)
   patch     work/ps3recomp-patched: ps3recomp at its pinned commit with port/patches (a release folder ships it)
@@ -62,9 +65,11 @@ the lift, that what it made is still there as it left it (the sources' count and
             install over an earlier release), the build folder in work/ is emptied first and everything is
             compiled again: the release files all carry one fixed date, older than the objects an earlier build
             left, so Ninja would take those objects as up to date (outside work/ only CMakeCache.txt is removed)
-  data      only when there is no decrypted data_ps3.psarc: the built game runs once, without a window, until it
-            has opened the game folder's USRDIR/data_ps3.psarc.edat into work/edat-cache (kzbuild.py data; it
-            checks the result's SHA-256 and takes the movies out of it; every run, done at once after the first)
+  data      kzbuild.py data (every run). With the decrypted data_ps3.psarc already there: nothing. For the disc
+            package's .edat (licence type 3, the archive still to make): the built game runs once without a window,
+            hands the key it passes at start to this step over a pipe (KZ_KLIC_PIPE), and the player's RPCS3 (or the
+            disc route's pinned one) decrypts the archive with it into work/prep, checked by SHA-256; the movies are
+            then taken out (on Windows RPCS3 runs in a hidden console: console_feed.py)
   stamp     work/build-stamp.json: the version, the patch set and the inputs this build was made from
 
 After a build, --desktop (or a yes to --interactive's question) writes the applications-menu entry
@@ -112,11 +117,11 @@ INPUTS = [
     ("game", "KZ_GAME", "the installed game folder (NPUA80856 or NPEA00418: PARAM.SFO, TROPDIR, USRDIR)",
      ("Game", "NPUA80856")),
     ("eboot", "KZ_EBOOT", "the decrypted EBOOT (EBOOT.elf)", ("Game", "EBOOT.elf")),
-    ("psarc", "KZ_PSARC", "the decrypted data archive (data_ps3.psarc; optional: without it the game folder's own "
-     "USRDIR/data_ps3.psarc.edat is read)", ("Game", "data_ps3.psarc")),
+    ("psarc", "KZ_PSARC", "the decrypted data archive (data_ps3.psarc, made by RPCS3 from the game's "
+     "USRDIR/data_ps3.psarc.edat)", ("Game", "data_ps3.psarc")),
 ]
 # What check-game-files.py names each input in its MISSING / WRONG / DIFFERENT lines.
-INPUT_OF = {"PARAM.SFO": "game", "TROPHY.TRP": "game", "data_ps3.psarc.edat": "game", "EBOOT.elf": "eboot",
+INPUT_OF = {"PARAM.SFO": "game", "TROPHY.TRP": "game", "EBOOT.elf": "eboot",
             "data_ps3.psarc": "psarc"}
 
 
@@ -145,7 +150,7 @@ def file_id(path):
     """A file's identity without reading it: its real path, size and mtime ("" when it is not there). The check step
     hashes the files; this only notices that the player pointed at another one, or replaced it. A folder (the game's)
     is its real path alone: its size and mtime change with any file added beside the game (#213), and what in it the
-    steps read is named on its own (PARAM.SFO, the .edat)."""
+    steps read is named on its own (PARAM.SFO)."""
     try:
         st = os.stat(path)
         if os.path.isdir(path):
@@ -201,7 +206,6 @@ class Ctx:
             r = self.root
             if key == "files":
                 ids = {n: file_id(self.paths.get(n, "")) for n, *_ in INPUTS}
-                ids["edat"] = file_id(os.path.join(self.paths.get("game", ""), "USRDIR", "data_ps3.psarc.edat"))
                 ids["sfo"] = file_id(os.path.join(self.paths.get("game", ""), "PARAM.SFO"))
                 v = _h16(json.dumps(ids, sort_keys=True))
             elif key == "venv":
@@ -209,6 +213,10 @@ class Ctx:
             elif key == "patch":
                 v = tree_hash(r, ["port/patches", "third_party/ps3recomp.pin", "tools/kzbuild.py"]) + \
                     self.pin()
+            elif key == "game":   # "files" without the archive, which the data step makes after the lift
+                ids = {n: file_id(self.paths.get(n, "")) for n in ("game", "eboot")}
+                ids["sfo"] = file_id(os.path.join(self.paths.get("game", ""), "PARAM.SFO"))
+                v = _h16(json.dumps(ids, sort_keys=True))
             elif key == "lift":
                 v = tree_hash(r, ["tools/kzbuild.py", "tools/extract_spu_modules.py", "re/function_seeds.txt", "re/eu",
                                   "tools/edition_map.py",
@@ -483,7 +491,45 @@ def before_check(c):
     older system software (edition_map.resigned_eboot): the tested file is made from it in work/prep/EBOOT.elf and
     used instead, so the check, the lift and the game all get the file the port was made from. The player's file is
     only read. The RPCS3 and disc routes do the same when RPCS3 has made the file (rpcs3_import.decrypt). Never
-    raises: any other file is left for the check to name."""
+    raises: any other file is left for the check to name. Also takes an earlier version's prepared archive
+    (legacy_archive)."""
+    said = [s for s in (legacy_archive(c), resigned_eboot(c)) if s]
+    return ". ".join(said) or None
+
+
+def legacy_archive(c):
+    """Up to 0.8.x the port decrypted the game's data_ps3.psarc.edat itself into work/edat-cache, checked it by SHA-256
+    and named the result in work/edat-cache/data_ps3.psarc.ok (the `data` step). Since 0.9.0 the port opens no
+    encrypted file (patch 4023): when no data_ps3.psarc is given, that plaintext, checked again by size and SHA-256
+    against the game's edition, is moved to work/prep/data_ps3.psarc and used, so an upgrade decrypts nothing again.
+    Never raises: anything else is left for the check to name."""
+    if os.path.isfile(c.paths.get("psarc", "")):
+        return None
+    try:
+        with open(c.w("edat-cache", "data_ps3.psarc.ok"), encoding="utf-8") as f:
+            dec = f.read().strip()
+        m = edition_map()
+        title = m.sfo_title(os.path.join(c.paths.get("game", ""), "PARAM.SFO"))
+        size, digest = m.EDITIONS[m.edition_of(title) if title else "US"]["psarc"]
+        if not os.path.isfile(dec) or os.path.getsize(dec) != size:
+            return None
+        h = hashlib.sha256()
+        with open(dec, "rb") as f:
+            for block in iter(lambda: f.read(1 << 22), b""):
+                h.update(block)
+        if h.hexdigest() != digest:
+            return None
+        dst = c.w("prep", "data_ps3.psarc")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.replace(dec, dst)
+    except (OSError, ValueError, KeyError):
+        return None
+    c.paths["psarc"] = dst
+    c.cache.pop("files", None)
+    return f"data_ps3.psarc: the archive an earlier version prepared ({dec}) was checked and moved to {dst}"
+
+
+def resigned_eboot(c):
     try:
         m = edition_map()
         src = c.paths.get("eboot", "")
@@ -497,6 +543,7 @@ def before_check(c):
         return None
     c.paths["eboot"] = dst
     c.cache.pop("files", None)   # the steps' markers follow the file that is used
+    c.cache.pop("game", None)
     return f"EBOOT.elf: {src} is {m.resigned_note(word)}. The tested file was made from it in {dst} and is used instead"
 
 
@@ -551,14 +598,15 @@ STEPS = [
          before=before_check),
     Step("venv", "Installing the build tools", 6, cmd_venv, keys=("venv",)),
     Step("patch", "Patching ps3recomp", 5, cmd_patch, keys=("patch",), outputs=patch_outputs),
-    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("files", "patch", "lift"),
+    Step("lift", "Translating the game's code", 20, kzbuild("lift"), keys=("game", "patch", "lift"),
          outputs=lift_outputs),
     Step("vfs", "Preparing the game folder", 15, kzbuild("vfs"), keys=("files", "vfs")),
     Step("dlss", "Downloading NVIDIA DLSS", 3, cmd_dlss, keys=("dlss",), always=True),
     Step("compile", "Compiling", 51, kzbuild("build"), always=True, ninja=True, before=before_compile),
-    # Only with the game's own data_ps3.psarc.edat: the built game opens it once (36 s on an NVMe drive; it returns
-    # at once when that was done before, or with a decrypted data_ps3.psarc).
-    Step("data", "Preparing the game's data", 8, kzbuild("data"), always=True),
+    # Nothing when the archive came decrypted; for the disc package's, the game's key and RPCS3 (kzbuild.py data). The
+    # archive it makes changes the files' identity: the stamp takes the new one.
+    Step("data", "Preparing the game's data", 8, kzbuild("data"), always=True,
+         after=lambda c: c.cache.pop("files", None)),
     Step("stamp", "Finishing", 1, lambda c: [], always=True, after=after_stamp),
 ]
 
@@ -1098,17 +1146,15 @@ def use_rpcs3(c, hint=None, say=print, step=None):
     if r["status"] != "ok":
         return [p["text"] for p in r["problems"]]
     c.paths.update(game=r["game"], eboot=r["eboot"])
-    if r.get("psarc"):
-        # a PSN copy: its .edat is bound to the licence, RPCS3 opened it into work/prep; the European disc's game
-        # kept as an installed folder: its own data_ps3.psarc, read where it is
-        c.paths["psarc"] = r["psarc"]
-    elif c.paths.get("psarc") and not os.path.isfile(c.paths["psarc"]):
-        c.paths.pop("psarc")   # a wrong saved path (a folder): the port reads the game's own .edat instead
+    # RPCS3 opened the game's .edat into work/prep; the European disc's game kept as an installed folder: its own
+    # data_ps3.psarc, read where it is
+    c.paths["psarc"] = r["psarc"]
     write_paths(c.work, c.paths, getattr(c, "root", None))
     in_prep = r.get("psarc") and same_dir(os.path.dirname(r["psarc"]), os.path.dirname(r["eboot"]))
-    made = "EBOOT.elf and data_ps3.psarc" if in_prep else "EBOOT.elf"
+    made = "EBOOT.elf and data_ps3.psarc" if in_prep and not r.get("pending") else "EBOOT.elf"
     say(f"From RPCS3: the game in {r['game']}; {made} made by "
-        f"your RPCS3 in {os.path.dirname(r['eboot'])}")
+        f"your RPCS3 in {os.path.dirname(r['eboot'])}"
+        + ("; data_ps3.psarc is made after the build, with the key the game passes" if r.get("pending") else ""))
     return []
 
 
@@ -1119,19 +1165,17 @@ def rpcs3_disc():
 
 
 def use_disc(c, disc, say=print, step=None):
-    """--disc: the game installed from the player's disc by the pinned official RPCS3 and its decrypted EBOOT
-    (rpcs3_disc.prepare); saved in work/paths.env. Returns [] when done, else the problems' texts."""
+    """--disc: the game installed from the player's disc by the pinned official RPCS3 and its decrypted EBOOT and data
+    archive (rpcs3_disc.prepare); saved in work/paths.env. Returns [] when done, else the problems' texts."""
     r = rpcs3_disc().prepare(c.work, disc, log=say, step=step)
     if r["status"] != "ok":
         return [p["text"] for p in r["problems"]]
     c.paths.update(game=r["game"], eboot=r["eboot"])
-    if r.get("psarc"):
-        c.paths["psarc"] = r["psarc"]   # the European disc's data_ps3.psarc, read where it is
-    else:
-        c.paths.pop("psarc", None)   # the disc package's .edat is read by the port itself
+    c.paths["psarc"] = r["psarc"]   # RPCS3's copy in work/prep, or the European disc's data_ps3.psarc where it is
     write_paths(c.work, c.paths, getattr(c, "root", None))
     say(f"From the disc: the game {'in' if r.get('psarc') else 'installed in'} {r['game']}; EBOOT.elf made in "
-        f"{os.path.dirname(r['eboot'])}")
+        f"{os.path.dirname(r['eboot'])}"
+        + ("; data_ps3.psarc is made after the build, with the key the game passes" if r.get("pending") else ""))
     return []
 
 
@@ -1147,7 +1191,7 @@ SHOW_ME_HOW = """How to give the port your game (every step: docs/INSTALL.md, al
   PS3_GAME in it). The official RPCS3 is downloaded into this folder's work/ to install the Trilogy disc's package
   there, or only to decrypt the European disc's EBOOT.
   Or, with the decrypted files you already have: choose "I have the files ready" and give the installed game
-  folder and EBOOT.elf (docs/GETTING-FILES.md says what each must be)."""
+  folder, EBOOT.elf and data_ps3.psarc (docs/GETTING-FILES.md says what each must be)."""
 
 
 def offer_rpcs3(c, hint, ask=input, say=print):
@@ -1170,8 +1214,7 @@ def offer_rpcs3(c, hint, ask=input, say=print):
         return not probs
     found = look(hint)
     while True:
-        say("  1. Use my RPCS3 install (it decrypts a copy of the game's EBOOT, and of a PlayStation Store copy's "
-            "data archive, for the port)"
+        say("  1. Use my RPCS3 install (it decrypts a copy of the game's EBOOT and data archive for the port)"
             + ("" if found else ": not available")
             + "\n  2. I have the files ready\n  3. Show me how"
             + "\n  4. My RPCS3 is somewhere else: type its folder"
@@ -1429,6 +1472,10 @@ def main(argv=None):
     r.emit(f"LOG {log.path}")
     # after the LOG line: whatever happens next, the setup's build page and the launchers have the log (issue #193)
     say_moved(heal_moved_paths(c), r.emit)
+    if a.disc or a.rpcs3 is not None:
+        said = legacy_archive(c)   # before the routes: with this archive they decrypt only the EBOOT
+        if said:
+            r.emit(said)
     if a.disc:
         r.emit(f"PROGRESS step=0/{len(STEPS)} name=disc done=0 total=0 elapsed=0 pct=0.0")
         t0 = time.monotonic()

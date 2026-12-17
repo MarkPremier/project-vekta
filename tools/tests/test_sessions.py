@@ -86,6 +86,25 @@ with tempfile.TemporaryDirectory() as tmp:
           launch.started_by(str(root), {"QUIVER_APP": "x"}) == "quiver" and
           launch.plan(str(root), dict(env0, KZ_STARTED_BY="source"))[2]["KZ_STARTED_BY"] == "source",
           "RecompLauncher's and Quiver's variables are recognised, and a KZ_STARTED_BY given wins")
+    check("KZ_KLIC_PIPE" not in launch.plan(str(root), dict(env0, KZ_KLIC_PIPE="5"))[2],
+          "a game started to play never carries KZ_KLIC_PIPE (the install's data step sets it for its own run only)")
+    if os.name != "nt":
+        sh = subprocess.run(["bash", "-c", f'. "{ROOT}/tools/env.sh"; echo "[${{KZ_KLIC_PIPE-unset}}]"'],
+                            env=dict(os.environ, KZ_KLIC_PIPE="5", KZ_ROOT=str(ROOT), KZ_WORK=str(w)),
+                            capture_output=True, text=True).stdout
+        check(sh.strip() == "[unset]", f"tools/env.sh drops KZ_KLIC_PIPE for the scripts that source it: {sh}")
+    usr = w / "vfs" / "PS3_GAME" / "USRDIR"
+    (usr / "data_ps3.psarc.edat").write_bytes(b"NPD\0")   # the disc package's, before the data step made the archive
+    try:
+        launch.plan(str(root), env0)
+        check(False, "a game folder with only the .edat is not played")
+    except ValueError as err:
+        check("data archive is not made yet" in str(err), str(err))
+    check(launch.plan(str(root), env0, data_step=True)[0][0] == str(exe), "the data step itself may start it")
+    (usr / "data_ps3.psarc").write_bytes(b"PSAR")
+    launch.plan(str(root), env0)
+    (usr / "data_ps3.psarc").unlink()
+    (usr / "data_ps3.psarc.edat").unlink()
     (root / ".git").write_text("gitdir: x\n")
     check(launch.started_by(str(root), {}) == "source", "a Git checkout: source")
     (root / launch.INSTALL_INI).write_text("[install]\nportable=1\n")

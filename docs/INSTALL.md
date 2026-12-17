@@ -19,21 +19,26 @@ You need these files from your own game. No PS3 system software (firmware) is ne
 
 - The installed game folder of **Killzone HD** (NPUA80856, the US edition), from the **Killzone Trilogy** disc or
   bought on the PlayStation Store. It holds `PARAM.SFO`, `TROPDIR` and `USRDIR`. In RPCS3 it is
-  `dev_hdd0\game\NPUA80856`. The Store copy's data archive is bound to your licence: use "Use my RPCS3 install",
-  which has your RPCS3 open it (with the `.rap` it already uses for the game) into `data_ps3.psarc`. The European
+  `dev_hdd0\game\NPUA80856`. The Store copy's data archive is bound to your licence: "Use my RPCS3 install" has
+  your RPCS3 open it with the `.rap` it already uses for the game. The European
   edition (NPEA00418, `dev_hdd0\game\NPEA00418`, from the European PlayStation Store) works the same way, through
   "Use my RPCS3 install". A copy of the European disc (BCES-01743) goes the disc's way, below; kept as an installed
   folder in RPCS3 (`dev_hdd0\game\BCES01743`), "Use my RPCS3 install" takes it too.
 - `EBOOT.elf`: the game's executable, decrypted. Not `EBOOT.BIN`.
-- Optional: `data_ps3.psarc`, the data archive, decrypted, about 3 GB. Without it the port reads the game folder's
-  own `USRDIR\data_ps3.psarc.edat`, once, after the build: about a minute more, and 3.1 GB more disk in `work`.
+- `data_ps3.psarc`: the data archive, decrypted, about 3 GB. Not the game folder's `USRDIR\data_ps3.psarc.edat`:
+  since 0.9.0 the port opens no encrypted file. "Use my RPCS3 install" and the disc route below have RPCS3 make it
+  into `work\prep` (3.1 GB more disk there; an install up to 0.8.2 kept its copy in `work\edat-cache`, which the
+  first run checks and moves there). For the Killzone Trilogy disc's package, RPCS3 needs the key the game passes
+  when it starts: the first run makes the archive in its last step, starting the game once without a window
+  ([GETTING-FILES.md](GETTING-FILES.md)). On Windows that is not yet tried with the real RPCS3: see
+  [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 **Already playing it in RPCS3?** When RPCS3 has Killzone HD installed, the Linux folder's
 `./project-vekta` and the zip's `Project Vekta.exe` find them and use them without a question (the
 first run's questions, `scripts/run.sh` and `scripts\run.cmd`, offer the same ("Use my RPCS3 install", "I have the files
 ready", "Show me how", which lists these steps, "My RPCS3 is somewhere else", which asks for its folder, or "From my
 disc", below; a disc folder or package typed as RPCS3's folder goes the disc's way too): your
-RPCS3 then decrypts a copy of `EBOOT.BIN` into the port's own `work\prep` folder, the data archive is read as it is, and you pick no file. The setup program offers the same on its "Your game" page ("Use my RPCS3
+RPCS3 then decrypts a copy of `EBOOT.BIN` and of the data archive into the port's own `work\prep` folder, and you pick no file. The setup program offers the same on its "Your game" page ("Use my RPCS3
 install"), with a "Find RPCS3..." button for an RPCS3 it did not find by itself. Either way the folder can be where
 `rpcs3.exe` is, RPCS3's config folder, or the game folder RPCS3 installed (`dev_hdd0\game\NPUA80856`). On a fresh
 Windows, RPCS3 itself needs Microsoft's Visual C++ 2015-2022 runtime (x64) and your graphics card's driver
@@ -46,8 +51,8 @@ unpack (by hand; the disc route below unpacks its own RPCS3 download by itself);
 disc"), the first run's questions ("From my disc") and RecompLauncher's game box (given the disc's folder or the package) download the official RPCS3 (version
 0.0.43-20640 from RPCS3's own GitHub releases, about 37 MB on Windows and 83 MB on Linux, checked by SHA-256) into
 the port's `work\toolchain-cache\rpcs3`. It installs the package into `work\prep\disc`, with no window and none of
-your settings, and decrypts a copy of `EBOOT.BIN` into `work\prep`. About 4 GB more disk is used; a minute or less
-on an SSD. A copy of the European Killzone HD disc (BCES-01743: its folder, with `PS3_GAME` in it) is taken the
+your settings, and decrypts a copy of `EBOOT.BIN` and of the data archive into `work\prep`. About 7 GB more disk is
+used; a few minutes on an SSD. A copy of the European Killzone HD disc (BCES-01743: its folder, with `PS3_GAME` in it) is taken the
 same way; nothing is installed from it, the official RPCS3 only decrypts a copy of its `EBOOT.BIN`, and its data
 archive is read where it is. So is that disc's game kept as an installed folder (pick the folder with `PARAM.SFO`
 and `USRDIR` in it), and a copy whose `EBOOT.BIN` was signed again for an older system software
@@ -93,8 +98,8 @@ administrator rights.
 3. **Your game.** "Use my RPCS3 install" when the setup found RPCS3 with the game: the next
    page is skipped. When it did not find yours, press "Find RPCS3..." and pick its folder. "Show me how" lists the steps to get there, and stays on the page. Otherwise, pick the
    installed game folder. Picking the folder above it also works.
-4. **Your decrypted files.** Pick `EBOOT.elf`. Leave `data_ps3.psarc` empty to use the game
-   folder's own `.edat`, or pick a decrypted one you already have.
+4. **Your decrypted files.** Pick `EBOOT.elf` and `data_ps3.psarc`. The game folder's `.edat` is not taken: with
+   the game in RPCS3, go Back and choose "Use my RPCS3 install".
 5. **NVIDIA DLSS (optional).** The box is unticked by default. Ticking it accepts NVIDIA's DLSS SDK licence, and
    the build then downloads DLSS from NVIDIA's repository. Left unticked, nothing of NVIDIA's is downloaded, and the
    game uses AMD FSR 3.1 as its temporal upscaler.

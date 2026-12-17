@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Fri, 11 Dec 2026 01:51:55 -0300
+Subject: [PATCH] sceNp: a host hook gets each klicensee sceNpDrmIsAvailable is
+ given, with its path
+
+Symptom: since patch 4023 the runtime decrypts no EDAT file, and the player's
+RPCS3 decrypts the game's data_ps3.psarc.edat ahead of time. For an .edat of
+licence type 3 (free content, as on a disc's package) RPCS3 has no key: it is
+the klicensee the title itself passes to sceNpDrmIsAvailable[2] at run time,
+and RPCS3 0.0.43's --decrypt asks for it on its input (measured 2026-12-11).
+
+Cause: np_drm_is_available hands the key only to the EDAT reader
+(edat_add_klicensee), which since 4023 drops it. The host program had no way
+to see which key goes with which file.
+
+Fix: sceNp_set_drm_hook(fn) (sceNp.h). When the guest passes a klicensee, both
+checks call fn(path, key) after edat_add_klicensee and before they return,
+with the path the guest named ("" for none) and the 16 bytes in host memory.
+NULL (the default) means no hook: a run that sets none behaves as before. The
+hook pointer and its setter live in sceNp.c, not in the EDAT reader, so the
+upstream tests that include sceNp.c with their own edat_add_klicensee still
+link. Pairing the key with the path the call names means a host takes exactly
+the key that belongs to its file, whatever the order of calls and opens.
+
+Numbered in the 4xxx block with the EDAT reader (4014 to 4016, 4023) whose
+job it takes over for the host, though the file changed is a system library.
+Kept here, not proposed upstream: it exists so that a host program can pass
+the key the title gives at run time to the player's own decryptor
+(Project Vekta's install, port/kz1hd/klic_pipe.h). Nothing is printed or
+stored by the hook itself. Test: tools/tests/test_np_drm_hook.sh.
+---
+ libs/network/sceNp.c | 9 +++++++++
+ libs/network/sceNp.h | 6 ++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/libs/network/sceNp.c b/libs/network/sceNp.c
+index 79890a1..c03aa91 100644
+--- a/libs/network/sceNp.c
++++ b/libs/network/sceNp.c
+@@ -411,12 +411,21 @@ s32 sceNpScoreTerm(void)
+  * that do not apply here.
+  * -----------------------------------------------------------------------*/
+ 
++static sceNpDrmHook s_drm_hook;   /* sceNp_set_drm_hook; here, not in the EDAT reader, so tests that include this file
++                                   * still link with their own edat_add_klicensee */
++
++void sceNp_set_drm_hook(sceNpDrmHook fn)
++{
++    s_drm_hook = fn;
++}
++
+ static s32 np_drm_is_available(const u8* k_licensee, const char* drm_path)
+ {
+     const u8* k = GUEST_PTR(k_licensee, const u8*);
+     const char* path = GUEST_PTR(drm_path, const char*);
+     /* A NULL klicensee is legal for content that needs none; nothing to record. */
+     if (k) edat_add_klicensee(k);
++    if (k && s_drm_hook) s_drm_hook(path ? path : "", k);
+     fprintf(stderr, "[sceNp] DRM availability check: %s\n", path ? path : "(null)");
+     return CELL_OK;
+ }
+diff --git a/libs/network/sceNp.h b/libs/network/sceNp.h
+index a0b8be0..52fd22d 100644
+--- a/libs/network/sceNp.h
++++ b/libs/network/sceNp.h
+@@ -153,6 +153,12 @@ s32 sceNpManagerGetNetworkTime(u32 pTick);
+ s32 sceNpDrmIsAvailable(const u8* k_licensee, const char* drm_path);
+ s32 sceNpDrmIsAvailable2(const u8* k_licensee, const char* drm_path);
+ 
++/* A host hook called by both checks when the guest passes a klicensee: the path the guest named (host memory, never
++ * NULL) and the 16 bytes of the klicensee (host memory). It is called before the check returns; NULL (the default)
++ * means none. Lets a host program that prepares a title's files ahead of time pair each key with its file. */
++typedef void (*sceNpDrmHook)(const char* drm_path, const u8 klicensee[16]);
++void sceNp_set_drm_hook(sceNpDrmHook fn);
++
+ /* Set the fake PSN username (call before sceNpInit if desired) */
+ void sceNpSetFakeUsername(const char* username);
+ 

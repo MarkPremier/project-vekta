@@ -50,17 +50,26 @@ static recompilation port.
 ## Decryption
 
 The game's files on the disc and from the Store are encrypted. This project does not distribute the game in any
-form, and it does not explain how to decrypt anything. When a step needs a decrypted file:
+form, and it does not explain how to decrypt anything. When a step needs a decrypted file (the game's EBOOT and its
+data archive), the player's own RPCS3, downloaded from RPCS3's official releases, decrypts a copy of the player's own
+files, running as a separate program on the player's computer. The port itself opens no encrypted file.
 
-- the player's own RPCS3, downloaded from RPCS3's official releases, decrypts a copy of the player's own files,
-  running as a separate program on the player's computer; and
-- for the disc's data archive, the port's runtime (ps3recomp's EDAT reader) opens the archive with the key the game
-  itself passes to the system at start, as a PS3 does.
+One copy needs more: the data archive of the Killzone Trilogy disc's package is opened with a key the game itself
+passes to the system when it starts, which RPCS3 does not have on its own. For that copy, and with the player's own
+game, the install starts the port once without a window. When the game passes that key, as it does at every start
+and as a PS3 receives it, the port's runtime writes it into a pipe the install step passes to it, and the install step gives
+it to the player's RPCS3, which decrypts the archive. The decryption is still RPCS3's, on the player's computer and the player's own
+copy. The port writes that key to no file, log or command line, keeps it only in memory until it is handed over, and
+uses it for nothing else; neither the repository nor any download holds it. Up to 0.8.2 the runtime used the same key
+itself to open the archive (the decision for 0.5.0 in issue #67); handing it to the player's RPCS3 instead was decided
+by the maintainer on 2026-12-11, so that no download carries the format's keys. On Windows the install step gives it to
+RPCS3 the same way, on its input, through a helper that runs RPCS3 in a windowless console.
 
-The repository holds no key. The downloads include ps3recomp (MIT), whose EDAT reader carries the EDAT format's
-fixed keys; the archive's own key comes from the player's game at run time. ps3recomp's `tools/extract_jobmods.py`,
-which holds keys of its own and which the port never runs, is left out of every download. Moving the disc's data
-archive to the player's RPCS3 too, so that no download carries a key, is planned for 0.9.0.
+The repository holds no key, and since 0.9.0 neither do the downloads. They include ps3recomp (MIT) without the three
+files of it that hold keys: its EDAT reader and SDATA decryptor, which the port no longer builds (patch 4023), and its
+`tools/extract_jobmods.py`, which the port never runs. The release scrub refuses a key-like constant in any file of
+a download. Up to 0.8.2 the downloads carried the EDAT reader with the EDAT format's fixed keys, and the port's
+runtime opened the disc's data archive with the key the game passes to the system at start.
 
 ## Using the game you own
 

@@ -115,10 +115,11 @@ is copied into them. Why the project is built this way: [docs/LEGAL.md](docs/LEG
 ## Rights holders
 
 - **Decryption.** This repository holds no keys, no decryptor for the game's executable (SELF) files and no
-  instructions for decrypting game or firmware files. The downloads include ps3recomp (MIT), whose EDAT reader carries
-  the EDAT format's fixed keys: it opens the disc package's data archive with the key the game itself passes to the
-  system at start, as a PS3 does. Anything else that needs decrypting is decrypted by the player's own RPCS3, from
-  the player's own copy. The port only reads the player's files; it never writes to them.
+  instructions for decrypting game or firmware files, and since 0.9.0 neither do the downloads: they include ps3recomp
+  (MIT) without its EDAT reader, its SDATA decryptor and its `tools/extract_jobmods.py`, the files that hold keys
+  (patch 4023), and the release scrub refuses a key-like constant in any file. What needs decrypting (the game's
+  EBOOT and data archive) is decrypted by the player's own RPCS3, from the player's own copy. The port only reads the
+  player's files; it never writes to them.
 - **Contact.** If you hold rights in material you believe is in this repository, report it privately through this
   repository's *Security* tab (*Report a vulnerability*). Every report is reviewed promptly, and anything identified
   as infringing is removed while it is checked.

@@ -8,7 +8,8 @@ the build needs it).
 Reproducible: the same commit gives the same bytes. Paths sorted, all under project-vekta-X.Y.Z/; every entry dated with
 HEAD's commit time, owned by 0:0 with no names; modes 0755 for executables and 0644 for the rest; symbolic links kept;
 gzip with no name and no time. It reads only what git tracks, so work/, build output and anything ignored stay out;
-it leaves out LEFT_OUT (ps3recomp's extract_jobmods.py) and refuses a tree with uncommitted changes to tracked files, and a --version that is not VERSION. One file is added:
+it leaves out LEFT_OUT (ps3recomp's files that hold keys), refuses a file with a key-like constant (assemble_payload's
+KEY_RULE) and refuses a tree with uncommitted changes to tracked files, and a --version that is not VERSION. One file is added:
 third_party/ps3recomp.pin, the submodule's pinned commit, which tools/ps3recomp-patched.sh reads where there is no git. Nothing of the
 game is in the tree (tools/check-tree.sh), so nothing of it is in the archive. Standard library and git only.
 Exit 0 = written, 1 = refused, 2 = usage.
@@ -26,6 +27,7 @@ import tarfile
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import release_version  # noqa: E402
+from assemble_payload import KEY_RULE  # noqa: E402  (the release folders' scrub rule for key-like constants)
 
 
 def git(root, *args):
@@ -36,9 +38,15 @@ def name(version):
     return f"project-vekta-{version}-source.tar.gz"
 
 
-# Tracked files the archive leaves out: ps3recomp's extract_jobmods.py holds keys of its own and the port never runs it
-# (assemble_payload.py's TOOLKIT_LEFT_OUT leaves it out of the release folders).
-LEFT_OUT = {"third_party/ps3recomp/tools/extract_jobmods.py"}
+# Tracked files the archive leaves out, each holding keys: ps3recomp's extract_jobmods.py, which the port never runs,
+# and its EDAT reader and SDATA decryptor, which the port no longer builds (patch 4023; tools/ps3recomp-patched.sh
+# skips them where they are missing, kzbuild.LEFT_OUT). assemble_payload.py's TOOLKIT_LEFT_OUT leaves them out of the
+# release folders. Upstream's test of the EDAT reader, which includes edat.c, is left out with it.
+LEFT_OUT = {"third_party/ps3recomp/tools/extract_jobmods.py", "third_party/ps3recomp/libs/filesystem/edat.c",
+            "third_party/ps3recomp/runtime/ppu/sdata_decrypt.h",
+            "third_party/ps3recomp/tools/test_edat_guest_klicensee.py",
+            "third_party/ps3recomp/libs/filesystem/tests/test_edat_guest_klicensee.c",
+            "third_party/ps3recomp/libs/filesystem/tests/test_edat_guest_klicensee_np.c"}
 
 
 def tracked(root):
@@ -64,6 +72,8 @@ def pack(root, version, out_dir):
                 tar.addfile(ti)
                 continue
             data = p.read_bytes()
+            if KEY_RULE.search(data):
+                raise SystemExit(f"pack_source: {rel} holds a key-like 16-byte constant; no download carries one")
             ti.size, ti.mode = len(data), 0o755 if os.access(p, os.X_OK) else 0o644
             tar.addfile(ti, io.BytesIO(data))
         pin = git(root, "-C", "third_party/ps3recomp", "rev-parse", "HEAD").strip() + b"\n"

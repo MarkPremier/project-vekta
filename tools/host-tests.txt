@@ -19,6 +19,7 @@ tools/tests/test_dlss_distribution.py
 tools/tests/test_kzbuild.py
 tools/tests/test_psarc_ls.py
 tools/tests/test_payload.py
+tools/tests/test_patch_left_out.py
 tools/tests/test_setup.py
 tools/tests/test_check_install.py
 tools/tests/test_version_agree.py
@@ -92,12 +93,10 @@ tools/tests/test_vk_driver.sh
 tools/tests/test_vk_device_pick.sh
 tools/tests/test_vk_breadcrumbs.sh
 tools/tests/test_pc_deps.sh
-tools/tests/test_edat_cache.sh
 tools/tests/test_rpcs3_import.py
 tools/tests/test_rpcs3_disc.py
 tools/tests/test_place_checks.py
 tools/tests/test_version_check.py
-tools/tests/test_edat_seek.sh
 tools/tests/test_window_icon.py
 tools/tests/test_cpu_check.sh
 tools/tests/test_exe_resources.py
@@ -120,4 +119,6 @@ tools/tests/test_vk_wsi.sh
 tools/tests/test_vk_pcache_lock.sh
 tools/tests/test_vk_pcache_saved.sh
 tools/tests/test_savedata_autosave2.sh
+tools/tests/test_np_drm_hook.sh
+tools/tests/test_klic_pipe.sh
 tools/tests/test_menu_bg_classify.py

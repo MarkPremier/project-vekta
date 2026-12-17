@@ -9,7 +9,7 @@ The payload keeps the repository's own layout, so tools/kzbuild.py and tools/rel
 run in a clone (the player's files, the lift and the build go to its work/ like in a clone):
 
   tools/          kzbuild.py, check-game-files.py, edition_map.py, psarc_ls.py, extract_spu_modules.py and, in tools/release/,
-                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, version_check.py, support.py, sessions.py,
+                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, console_feed.py, version_check.py, support.py, sessions.py,
                   symbols.py, fetch_toolchain.py, build_ffmpeg.py,
                   build_win_deps.py, toolchain.json
   re/             function_seeds.txt (the lift's seeds), eu/address_map.tsv (the EU edition's addresses)
@@ -41,7 +41,7 @@ run in a clone (the player's files, the lift and the build go to its work/ like 
 
 Nothing else is copied. The scrub refuses the whole payload (nothing is written) on: game-data names and extensions
 (EBOOT.*, PARAM.SFO, .psarc .elf .self .sprx .prx .edat .sdat .pkg .rap .pup .trp .pic), PS3 or ELF magics at a
-file's start, home-folder paths, secrets, a key-like 16-byte constant outside KEY_ALLOWED, a file over 8 MB, or two
+file's start, home-folder paths, secrets, a key-like 16-byte constant in any file, a file over 8 MB, or two
 paths equal under case-folding (Windows keeps one) outside the toolchain; the toolchain's files get the name and magic checks only. Anything of NVIDIA's DLSS SDK (its
 file names, a dlss-sdk folder, or a file equal by size and SHA-256 to one pinned in toolchain.json's file_sets) is
 refused everywhere: the player's machine fetches it, after they accept NVIDIA's licence, and no release carries it. manifest.json at the root lists
@@ -75,9 +75,11 @@ import recomplauncher  # noqa: E402
 import kzbuild  # noqa: E402
 
 TOOLKIT = "work/ps3recomp-patched"
-# ps3recomp files no download carries: extract_jobmods.py holds keys of its own and the port never runs it (kzbuild.py
-# uses tools/extract_spu_modules.py). pack_source.py leaves the same file out of the source archive.
-TOOLKIT_LEFT_OUT = ["extract_jobmods.py"]
+# ps3recomp files no download carries, each holding keys: extract_jobmods.py, which the port never runs (kzbuild.py
+# uses tools/extract_spu_modules.py), and the EDAT reader and SDATA decryptor, which the port no longer builds (patch
+# 4023; kzbuild.LEFT_OUT), with upstream's test of that reader (it includes edat.c). pack_source.py leaves the same
+# files out of the source archive.
+TOOLKIT_LEFT_OUT = ["extract_jobmods.py", "edat.c", "sdata_decrypt.h", "test_edat_guest_klicensee*"]
 CACHE = "work/toolchain-cache"
 # (source in the repository, path in the payload, kind, options)
 RULES = [
@@ -90,6 +92,7 @@ RULES = [
     ("tools/release/rpcs3_import.py", "tools/release/rpcs3_import.py", "file", {}),
     ("tools/release/rpcs3_locate.py", "tools/release/rpcs3_locate.py", "file", {}),
     ("tools/release/rpcs3_disc.py", "tools/release/rpcs3_disc.py", "file", {}),
+    ("tools/release/console_feed.py", "tools/release/console_feed.py", "file", {}),
     ("tools/release/version_check.py", "tools/release/version_check.py", "file", {}),
     ("tools/release/support.py", "tools/release/support.py", "file", {}),
     ("tools/release/sessions.py", "tools/release/sessions.py", "file", {}),
@@ -153,11 +156,9 @@ TEXT_RULES = [
     ("secret", re.compile(b"sk-" b"ant-|gh" b"p_[A-Za-z0-9]{20}|github_" b"pat_|BEGIN [A-Z ]*PRIVATE" b" KEY")),
 ]
 MAX_FILE = 8 << 20
-# A 16-byte constant named like a key (key, klic, erk, riv) refuses the payload, except in the files allowed to hold
-# one: ps3recomp's EDAT reader carries the EDAT format's fixed keys (NOTICE.md, docs/LEGAL.md). A new key anywhere
-# else, from a ps3recomp bump or a patch, stops the release until the notices are brought up to date.
+# A 16-byte constant named like a key (key, klic, erk, riv) refuses the payload, in every file: since 0.9.0 no
+# download carries a key (docs/LEGAL.md). A key from a ps3recomp bump or a patch stops the release.
 KEY_RULE = re.compile(rb"(?i)(?:key|klic|erk|riv)\w*(?:\[\w*\])?[^\n{\[;]{0,40}[{\[]\s*(?:0x[0-9a-f]{2}\s*,\s*){15}0x[0-9a-f]{2}\b")
-KEY_ALLOWED = {"work/ps3recomp-patched/libs/filesystem/edat.c", "work/ps3recomp-patched/runtime/ppu/sdata_decrypt.h"}
 # NVIDIA's DLSS SDK is fetched on the player's machine after they accept its licence (firstrun.py's dlss step) and is
 # never part of a release: its file names, its cache folder, and any file equal to one of its pinned files (by size
 # and SHA-256, tools/release/toolchain.json's file_sets) refuse the payload, whatever the file is called.
@@ -261,8 +262,8 @@ def scrub(rel, path, toolchain=False, elf_ok=False):
     for what, rx in TEXT_RULES:
         if rx.search(data):
             return what
-    if rel not in KEY_ALLOWED and KEY_RULE.search(data):
-        return "a key-like 16-byte constant (KEY_ALLOWED)"
+    if KEY_RULE.search(data):
+        return "a key-like 16-byte constant"
     return None
 
 

@@ -101,9 +101,23 @@ tools/ps3recomp-patched.sh   # work/ps3recomp-patched: ps3recomp v0.19.0 + port/
 tools/lift.sh                # work/lift (the game's code as C++); a few minutes
 tools/setup-vfs.sh           # work/vfs: the folder the game runs from, with the movies taken out of the archive
 tools/build.sh               # work/build/KZ1HD
-python3 tools/kzbuild.py data  # only without a decrypted data_ps3.psarc: opens the game's .edat once (about a minute)
+python3 tools/kzbuild.py data   # only for the disc package's .edat: the data archive, after the build (below)
 ```
 
+- The Killzone Trilogy disc's package installs a `data_ps3.psarc.edat` of licence type 3, which RPCS3 decrypts only
+  with the key the game itself passes when it starts. With such a game folder and no `data_ps3.psarc` yet,
+  `check-game-files.py` says `PENDING` (or, when it finds no RPCS3 to make the archive with, fails before the build),
+  `setup-vfs.sh` places the `.edat` (the game is not played until the archive is made), and `kzbuild.py data` (after
+  the build) starts the built game once without a window: the game hands that key to the step over a pipe
+  (`KZ_KLIC_PIPE`, set by the step only), the step gives it to your RPCS3's `--decrypt` on its input (on Windows,
+  `tools/release/console_feed.py` runs RPCS3 in a hidden console, whose text it keeps for the log, and passes the
+  key on RPCS3's input), keeps the result
+  as `KZ_PSARC` when that is inside `work/`, else as `work/prep/data_ps3.psarc`, saved in `work/paths.env`, once its
+  SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's pinned one, else the one "Use my RPCS3
+  install" used, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak
+  (the Flatpak not tried yet). `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is
+  `work/prepare-data.log`. On Windows this is checked under Wine with a stand-in RPCS3 only
+  (`tools/wine-host-tests.sh`). The first run (`tools/install.sh`) does all this by itself.
 - `tools/lift.sh` and `tools/build.sh` run as many jobs as the free memory and the physical cores allow (1.5 GiB
   each, at most 16, the rule `tools/install.sh` uses); the build has about 220 steps, and the lifted PPU code takes
   most of the time and memory. `KZ_JOBS=N` sets the number.
@@ -262,6 +276,7 @@ The exit codes, one table for the exe and the launcher (`port/kz1hd/kz_exit.h`; 
 | 76 | `EBOOT` | This build was made from another EBOOT.elf than the game folder's: run Verify and rebuild (Windows) or ./project-vekta --prepare (Linux). |
 | 77 | `NO_VULKAN` | No Vulkan driver was found: install or update your graphics card's driver. |
 | 78 | `GPU_LOST` | The graphics driver stopped responding (the GPU was lost): update the graphics driver, and attach the support package to a bug report. |
+| 79 | `NO_DATA_KEY` | The game's data archive could not be prepared: the end of work/prepare-data.log and the newest work/logs/firstrun-*.log say why; check that the game is NPUA80856 version 01.00, then prepare again (it resumes). |
 | 130 | `STOPPED` | Stopped by the player or the time limit: start again, and the build resumes where it stopped. |
 
 Any other code is the game's own (a crash shows as Windows' or the shell's code for it).
@@ -283,7 +298,8 @@ tools/release/build_setup.py --payload work/release/payload   # work/release/pro
 `build_setup.py` compiles `installer/vekta.iss` with the pinned Inno Setup (installed on the first run, checked by
 SHA-256; under Wine on Linux). The setup program installs per user into `%LOCALAPPDATA%\Programs\ProjectVekta`. It
 asks where your files are, on pages of its own: the installed game folder (NPUA80856 or NPEA00418), the decrypted
-`EBOOT.elf`, and `data_ps3.psarc` (optional: empty, the game folder's own `.edat` is read). It checks their kind and size before copying
+`EBOOT.elf`, and the decrypted `data_ps3.psarc` (the game folder's `.edat` is not taken: the port opens no encrypted
+file since 0.9.0). It checks their kind and size before copying
 anything and keeps them in `work\paths.env`. Then it builds the port in the wizard, with a progress bar and a Stop
 button; the build's first step checks the files' SHA-256, and when it stops the wizard says why and opens its log. The
 launcher (`Project Vekta.exe`) builds on its first start when that did not happen, then starts the game. A silent

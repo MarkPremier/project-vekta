@@ -4,7 +4,7 @@
 # no GPU and no Windows machine. CI runs it in the windows-host job.
 #   tools/wine-host-tests.sh
 # Needs Wine (KZ_WINE, default the first of wine, wine64, /usr/lib/wine/wine64) and the network once, to fetch
-# llvm-mingw and SDL2 into $KZ_WORK/toolchain-cache. Its own Wine prefix and the exes go in $KZ_WORK/wine-host
+# llvm-mingw, SDL2 and the Windows release's embeddable Python into $KZ_WORK/toolchain-cache. Its own Wine prefix and the exes go in $KZ_WORK/wine-host
 # (your ~/.wine is not touched). Exit 0: every test passed; 1: one failed; 2: setup.
 set -uo pipefail
 KZ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +16,8 @@ if [[ -z "$wine" ]]; then
   for w in wine wine64 /usr/lib/wine/wine64; do command -v "$w" >/dev/null && { wine="$w"; break; }; done
 fi
 [[ -n "$wine" ]] && command -v "$wine" >/dev/null || { echo "wine-host-tests: Wine not found (KZ_WINE)" >&2; exit 2; }
-python3 "$KZ_ROOT/tools/release/fetch_toolchain.py" --only llvm-mingw-linux,sdl2 >/dev/null ||
-  { echo "wine-host-tests: the pinned llvm-mingw and SDL2 could not be fetched" >&2; exit 2; }
+python3 "$KZ_ROOT/tools/release/fetch_toolchain.py" --only llvm-mingw-linux,sdl2,python >/dev/null ||
+  { echo "wine-host-tests: the pinned llvm-mingw, SDL2 and Python could not be fetched" >&2; exit 2; }
 T="$KZ_WORK/toolchain-cache"; B="$T/llvm-mingw-linux/bin"; SD="$T/sdl2/x86_64-w64-mingw32"
 CC="$B/x86_64-w64-mingw32-clang"
 [[ -x "$CC" && -f "$SD/bin/SDL2.dll" ]] || { echo "wine-host-tests: no llvm-mingw or SDL2 in $T" >&2; exit 2; }
@@ -46,8 +46,6 @@ run() { local name=$1; shift; n=$((n + 1))
 run test_mlaa_ref -std=c11 -frounding-math "$KZ_ROOT/tools/tests/test_mlaa_ref.c" "$KZ_ROOT/port/kz1hd/native/mlaa_ref.c"
 run test_spu_put_recheck -std=gnu17 -I "$P/include" -I "$S" -I "$P/runtime/platform" \
   "$KZ_ROOT/tools/tests/test_spu_put_recheck.c" "${spu[@]}" "$P/runtime/platform/win32_compat.c" -pthread
-# 64-bit seeks in the EDAT reader on Windows (patch 4015): a long is 32 bits there
-run test_edat_seek -std=gnu17 -I "$P/include" -I "$P/libs/filesystem/tests" "$KZ_ROOT/tools/tests/test_edat_seek.c"
 # SDL2's hints on Windows (patch 4012): the Raw Input joystick driver off unless the environment says otherwise
 run test_pad_rawinput -std=gnu17 -DPS3RECOMP_PAD_USE_SDL2 -I "$P/include" -I "$P/libs/input" -I "$SD/include" -I "$SD/include/SDL2" \
   "$KZ_ROOT/tools/tests/test_pad_rawinput.c" -L "$SD/lib" -lSDL2 -pthread
@@ -58,6 +56,25 @@ run test_wall_clock -std=gnu17 -I "$P/runtime/syscalls" "$KZ_ROOT/tools/tests/te
 run test_gcm_flip_wait -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_gcm_flip_wait.c"
 # the Vulkan caches: the folder without HOME, a replace over an existing file (rename fails there), patch 2099
 run test_vk_disk_cache -std=gnu17 -I "$P/libs/video" "$KZ_ROOT/tools/tests/test_vk_disk_cache.c"
+# the install's prepare mode (port/kz1hd/klic_pipe.h): a pipe HANDLE by number, kept from children, 20 bytes then EOF
+run test_klic_pipe -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/test_klic_pipe.c"
+# the disc package's data step on Windows (tools/kzbuild.py klic_from_game, tools/release/console_feed.py), with the
+# Windows Python: the game's record over the pipe HANDLE, then the key on the input of a stand-in rpcs3.exe (a GUI
+# program, as RPCS3 is) that writes on the hidden console it attaches to and reads its inherited input, not CONIN$
+n=$((n + 1))
+if build fake_rpcs3_console -std=gnu17 -mwindows "$KZ_ROOT/tools/tests/fake_rpcs3_console.c" \
+     >"$O/test_console_feed.build.log" 2>&1 &&
+   build fake_game_klic -std=gnu17 -I "$KZ_ROOT/port/kz1hd" "$KZ_ROOT/tools/tests/fake_game_klic.c" \
+     >>"$O/test_console_feed.build.log" 2>&1; then
+  if timeout 600 "$wine" "$T/python/python.exe" "$KZ_ROOT/tools/tests/test_console_feed.py" \
+       "$O/bin/fake_rpcs3_console.exe" "$O/bin/fake_game_klic.exe" >"$O/test_console_feed.log" 2>&1; then
+    echo "ok   test_console_feed"
+  else
+    echo "FAIL test_console_feed"; grep FAIL "$O/test_console_feed.log" | head -5; failed+=(test_console_feed)
+  fi
+else
+  echo "FAIL test_console_feed (build)"; tail -5 "$O/test_console_feed.build.log"; failed+=(test_console_feed)
+fi
 # Windows display scaling (port/kz1hd/win_dpi.h): per-monitor DPI aware once SDL's video starts
 run test_win_dpi -std=gnu17 -I "$KZ_ROOT/port/kz1hd" -I "$SD/include" -I "$SD/include/SDL2" \
   "$KZ_ROOT/tools/tests/test_win_dpi.c" -L "$SD/lib" -lSDL2

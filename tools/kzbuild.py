@@ -7,8 +7,8 @@ Ninja and llvm-mingw):
     tools/kzbuild.py vfs          work/vfs: the folder the game runs from
     tools/kzbuild.py build        work/build/KZ1HD (Linux, clang) or work/build-win/KZ1HD.exe (Windows, llvm-mingw)
     tools/kzbuild.py build --win  work/build-win/KZ1HD.exe from Linux, with the pinned llvm-mingw
-    tools/kzbuild.py data         once, when the game folder has only data_ps3.psarc.edat: runs the built game until it
-                                  has opened the archive (work/edat-cache), checks it and takes the movies out of it
+    tools/kzbuild.py data         the disc package's data archive, after the build (see cmd_data); nothing when
+                                  data_ps3.psarc is already there
     tools/kzbuild.py env          the paths below, as the steps see them
 
 tools/ps3recomp-patched.sh, tools/lift.sh, tools/setup-vfs.sh, tools/build.sh and tools/build-win.sh run these.
@@ -19,7 +19,9 @@ KZ_PY: the Python that runs ps3recomp's lifters (default work/venv's, else this 
 library). KZ_DLSS_SDK (default unset: no DLSS): the NVIDIA DLSS SDK folder, as tools/release/firstrun.py's dlss step
 fetches it into work/toolchain-cache/dlss-sdk after the player accepted NVIDIA's licence; the build then has DLSS and
 its runtime library goes beside the program (libnvidia-ngx-dlss.so.* beside KZ1HD, nvngx_dlss.dll beside KZ1HD.exe).
-Unset, the build has no DLSS and no NVIDIA file is left beside it. Exit 0 = done, 1 = a step failed (its reason on
+Unset, the build has no DLSS and no NVIDIA file is left beside it. KZ_DATA_TIMEOUT (default 300, seconds;
+ASSUMPTION: enough for a slow hard disk, not measured): how long the data step waits for the game to pass its key.
+Exit 0 = done, 1 = a step failed (its reason on
 stderr). Standard library only, Python 3.8+.
 
 The patch step is adapted from Project Helghast's tools/ps3recomp-patched.sh (undecuple, MIT): the line-ending check
@@ -40,12 +42,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import edition_map   # noqa: E402  (tools/edition_map.py: the EU edition's addresses)
 WINDOWS = os.name == "nt"
 PATH_VARS = ("KZ_GAME", "KZ_EBOOT", "KZ_PSARC", "KZ_WORK", "KZ_VFS", "PS3RECOMP_DIR", "KZ_PY")
-# The data archive the port was made from (docs/GETTING-FILES.md): the decrypted data_ps3.psarc, which the game reads
-# either as the player's own file (KZ_PSARC) or, when there is none, from the installed game's data_ps3.psarc.edat,
-# decrypted by the runtime into work/edat-cache on the first open (patch 4014).
-# Each edition has its own (edition_map.EDITIONS); these are the US one's.
-PSARC_SIZE, PSARC_SHA256 = edition_map.EDITIONS["US"]["psarc"]
+# The data archive the port was made from (docs/GETTING-FILES.md): the decrypted data_ps3.psarc (KZ_PSARC). The port
+# opens no encrypted file (patch 4023): the installed game's data_ps3.psarc.edat is decrypted by the player's RPCS3
+# first (tools/release/rpcs3_import.py, rpcs3_disc.py).
 EDAT_NAME = "data_ps3.psarc.edat"
+
+
+# ps3recomp files the downloads leave out (tools/release/assemble_payload.py, pack_source.py): the EDAT reader and
+# the SDATA decryptor hold the NPDRM format's keys, and the port builds neither (patch 4023). Patches that change them
+# skip them where they are missing; the patched tree is the same without them. Upstream's test of that reader (it
+# includes edat.c) goes with it, so ps3recomp's suite still passes on a tree without them.
+LEFT_OUT = ("libs/filesystem/edat.c", "runtime/ppu/sdata_decrypt.h", "tools/test_edat_guest_klicensee.py",
+            "libs/filesystem/tests/test_edat_guest_klicensee.c", "libs/filesystem/tests/test_edat_guest_klicensee_np.c")
 
 
 class Fail(Exception):
@@ -95,13 +103,28 @@ def resolve(environ=None, root=ROOT):
 
 
 def archive(e):
-    """("psarc", path) for the player's decrypted archive, else ("edat", path) for the installed game's .edat."""
+    """The player's decrypted data_ps3.psarc. The installed game's .edat is not opened by the port (patch 4023)."""
     if os.path.isfile(e["KZ_PSARC"]):
-        return "psarc", e["KZ_PSARC"]
+        return e["KZ_PSARC"]
     edat = os.path.join(e["KZ_GAME"], "USRDIR", EDAT_NAME)
-    if os.path.isfile(edat):
-        return "edat", edat
-    raise Fail(f"no {e['KZ_PSARC']} and no {edat} (KZ_PSARC, KZ_GAME; docs/GETTING-FILES.md)")
+    more = (f"; the game's {edat} is encrypted: have your RPCS3 decrypt it (the setup's \"Use my RPCS3 install\" or "
+            "\"From my disc\", tools/release/firstrun.py --rpcs3 or --disc)") if os.path.isfile(edat) else ""
+    raise Fail(f"no {e['KZ_PSARC']} (KZ_PSARC; docs/GETTING-FILES.md){more}")
+
+
+def pending_edat(e):
+    """The installed game's data_ps3.psarc.edat when the data step is still to make the archive from it: no KZ_PSARC
+    yet, and an .edat of licence type 3 (the disc's package: RPCS3 needs the key the game passes when it starts; see
+    tools/release/rpcs3_import.py). Else None."""
+    edat = os.path.join(e["KZ_GAME"], "USRDIR", EDAT_NAME)
+    if os.path.isfile(e["KZ_PSARC"]):
+        return None
+    try:
+        with open(edat, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return None
+    return edat if head[:4] == b"NPD\0" and int.from_bytes(head[8:12], "big") == 3 else None
 
 
 def jobs(e):
@@ -250,6 +273,7 @@ def cmd_patch(e, a):
                    "  git -C third_party/ps3recomp config core.autocrlf false\n"
                    "  git -C third_party/ps3recomp rm -r -q --cached . && git -C third_party/ps3recomp reset -q --hard")
     series = read_series(root)
+    absent = [f for f in LEFT_OUT if not os.path.isfile(os.path.join(sub, f))]
     # Patch a scratch copy (no git metadata), then sync it into the tree.
     new = pt + ".new"
     shutil.rmtree(new, ignore_errors=True)
@@ -267,14 +291,14 @@ def cmd_patch(e, a):
         noeol = [g, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply", "--verbose", "--whitespace=nowarn"]
         if inside:
             rel = os.path.relpath(new, root).replace(os.sep, "/")
-            argv, cwd = noeol + [f"--directory={rel}", p], root
+            argv, cwd = noeol + [f"--directory={rel}"] + [f"--exclude={rel}/{f}" for f in absent] + [p], root
         else:
-            argv, cwd = noeol + [p], new
+            argv, cwd = noeol + [f"--exclude={f}" for f in absent] + [p], new
         r = subprocess.run(argv, env=ge, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            errors="replace")
         if r.returncode:
             raise Fail(r.stdout.rstrip())
-        if not re.search(r"^Applied patch .* cleanly", r.stdout, re.M):
+        if not re.search(r"^Applied patch .* cleanly" + (r"|^Skipped patch " if absent else ""), r.stdout, re.M):
             raise Fail(f"patch port/patches/{name} did not apply: {r.stdout.rstrip()}")
     print(f"applied {len(series)} patches", flush=True)
     os.makedirs(pt, exist_ok=True)
@@ -474,7 +498,8 @@ def cmd_vfs(e, a):
     for f in (j(game, "PARAM.SFO"), e["KZ_EBOOT"]):
         if not os.path.isfile(f):
             raise Fail(f"no {f} (KZ_GAME, KZ_EBOOT; docs/GETTING-FILES.md)")
-    kind, src = archive(e)
+    edat = pending_edat(e)
+    src = None if edat else archive(e)
     u = j(vfs, "PS3_GAME", "USRDIR")
     os.makedirs(u, exist_ok=True)
     shutil.copyfile(j(game, "PARAM.SFO"), j(vfs, "PS3_GAME", "PARAM.SFO"))
@@ -482,22 +507,22 @@ def cmd_vfs(e, a):
         shutil.copytree(j(game, "TROPDIR"), j(vfs, "PS3_GAME", "TROPDIR"), dirs_exist_ok=True)
     else:
         print(f"no TROPDIR in {game}: trophies are logged without their names", flush=True)
-    # The game opens data_ps3.psarc and, when there is none, data_ps3.psarc.edat: only one of them is placed.
-    name = "data_ps3.psarc" if kind == "psarc" else EDAT_NAME
-    other = j(u, EDAT_NAME if kind == "psarc" else "data_ps3.psarc")
-    if os.path.lexists(other):
-        os.remove(other)
-    how = {link_or_copy(e["KZ_EBOOT"], j(u, "EBOOT.elf")), link_or_copy(src, j(u, name))}
+    # The game opens data_ps3.psarc and, when there is none, data_ps3.psarc.edat: only one of them is placed. The
+    # .edat only until the data step has made the archive (the game then passes the archive's key, cmd_data).
+    if edat:
+        if os.path.lexists(j(u, "data_ps3.psarc")):
+            os.remove(j(u, "data_ps3.psarc"))
+        link_or_copy(e["KZ_EBOOT"], j(u, "EBOOT.elf"))
+        link_or_copy(edat, j(u, EDAT_NAME))
+        print(f"vfs: {vfs} (the data archive and its movies come in the data step, after the build)", flush=True)
+        return
+    if os.path.lexists(j(u, EDAT_NAME)):
+        os.remove(j(u, EDAT_NAME))
+    how = {link_or_copy(e["KZ_EBOOT"], j(u, "EBOOT.elf")), link_or_copy(src, j(u, "data_ps3.psarc"))}
     if "copy" in how:
-        print(f"note: no links on this file system: EBOOT.elf and {name} were copied into the game folder", flush=True)
-    if kind == "psarc":
-        extract_movies(e, src, u)
-    else:
-        dec = prepared_archive(e)
-        if dec:
-            extract_movies(e, dec, u)
-        else:
-            print(f"vfs: {vfs} (the movies come out of the archive with `kzbuild.py data`, after the build)", flush=True)
+        print("note: no links on this file system: EBOOT.elf and data_ps3.psarc were copied into the game folder",
+              flush=True)
+    extract_movies(e, src, u)
 
 
 def extract_movies(e, psarc, u):
@@ -506,81 +531,183 @@ def extract_movies(e, psarc, u):
     print(f"vfs: {e['KZ_VFS']} ({n} movies)", flush=True)
 
 
-def edat_cache(e):
-    """Where the runtime keeps the archive's plaintext: $PS3_EDAT_CACHE, else work/edat-cache (main.cpp's default,
-    the VFS root's sibling)."""
-    return e.get("PS3_EDAT_CACHE") or os.path.join(os.path.dirname(os.path.abspath(e["KZ_VFS"])), "edat-cache")
+# The game's environment in the data step: none of the switches that trace, dump, record or let a debugger in, so
+# nothing beyond the usual log is written while the process holds the key (KZ_PTRACER, LD_RECORD, KZ_CRASH_TEST and
+# any *_DUMP* or *_TRACE* switch).
+DATA_DROP = ("KZ_PTRACER", "LD_RECORD", "KZ_CRASH_TEST", "KZ_KLIC_PIPE")
 
 
-def prepared_archive(e):
-    """The cached plaintext of data_ps3.psarc.edat when an earlier `data` step checked it, else None."""
-    ok = os.path.join(edat_cache(e), "data_ps3.psarc.ok")
+def klic_from_game(argv, cwd, env, log, secs):
+    """Starts the game in its prepare mode (main.cpp, KZ_KLIC_PIPE) with the write end of a new pipe, and reads what
+    it sends: (record bytes, exit code or None, timed out). The game gets only that end (pass_fds on Linux; on
+    Windows the pipe's HANDLE, inheritable and named alone in the start-up handle list); this process keeps none of
+    it. The game is stopped after secs without a record, and 10 s after one. On Windows it is in a job that ends it
+    when this process ends, even when the setup's stop button ends this process outright."""
+    import signal
+    import threading
+    r, w = os.pipe()
+    env = {k: v for k, v in env.items() if k not in DATA_DROP and "_DUMP" not in k and "_TRACE" not in k}
+    job = None
+    if WINDOWS:
+        import msvcrt
+        sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+        import console_feed   # noqa: E402
+        h = msvcrt.get_osfhandle(w)
+        os.set_handle_inheritable(h, True)
+        si = subprocess.STARTUPINFO()
+        si.lpAttributeList = {"handle_list": [h]}
+        kw = {"startupinfo": si, "close_fds": True, "creationflags": 0x08000000}   # CREATE_NO_WINDOW
+        env["KZ_KLIC_PIPE"] = str(h)
+    else:
+        import fcntl
+        if w < 3:   # the game refuses 0 to 2 (the standard streams)
+            w2 = fcntl.fcntl(w, fcntl.F_DUPFD_CLOEXEC, 3)
+            os.close(w)
+            w = w2
+        kw = {"pass_fds": (w,), "start_new_session": True}
+        env["KZ_KLIC_PIPE"] = str(w)
     try:
-        with open(ok, encoding="utf-8") as f:
-            dec = f.read().strip()
+        with open(log, "w", encoding="utf-8", errors="replace") as f:
+            p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                 **kw)
+    finally:
+        os.close(w)
+    if WINDOWS:
+        try:
+            job = console_feed.kill_on_close(p._handle)
+        except OSError:
+            p.kill()
+            os.close(r)
+            raise
+    got = bytearray()
+
+    def read():
+        while len(got) <= 20:
+            b = os.read(r, 21 - len(got))
+            if not b:
+                break
+            got.extend(b)
+
+    def kill():
+        try:
+            p.kill() if WINDOWS else os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.wait()
+    t = threading.Thread(target=read, daemon=True)
+    t.start()
+    try:
+        t.join(secs)
+        timed_out = t.is_alive()
+        p.wait(10 if not timed_out else 0.1)
+    except subprocess.TimeoutExpired:
+        kill()
+    except BaseException:   # stopped (cmd_data's SIGTERM, Ctrl+C): the game is in its own session, so stop it here
+        kill()
+        os.close(r)
+        raise
+    finally:
+        if job:
+            console_feed.close(job)
+    t.join(5)
+    os.close(r)
+    return got, (None if timed_out else p.returncode), timed_out
+
+
+def data_rpcs3(e):
+    """The RPCS3 that decrypts the archive: the disc route's pinned one when the game was installed from the disc
+    (work/prep/disc), else the one the RPCS3 route used (its record in work/prep, rpcs3_import.EXE_RECORD), else the
+    player's own found from the RPCS3 folder the game is in (rpcs3_import.find_exe). An argv prefix, or None."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+    import rpcs3_disc   # noqa: E402  (tools/release imports this module: import them only here)
+    import rpcs3_import   # noqa: E402
+    game = os.path.abspath(e["KZ_GAME"])
+    prep = os.path.abspath(os.path.join(e["KZ_WORK"], "prep"))
+    if game.startswith(os.path.join(prep, "disc") + os.sep):
+        return rpcs3_disc.installed_exe(e["KZ_WORK"])
+    return rpcs3_import.recorded_exe(prep) or rpcs3_import.find_exe(rpcs3_import.rpcs3_root_of(game))
+
+
+def data_target(e):
+    """Where the data step makes the archive: KZ_PSARC when it is in work, else work/prep/data_ps3.psarc (the default
+    KZ_PSARC, Game/data_ps3.psarc, is outside work), which cmd_data then saves in work/paths.env."""
+    w = os.path.abspath(e["KZ_WORK"])
+    dst = os.path.abspath(e["KZ_PSARC"])
+    return dst if dst.startswith(w + os.sep) else os.path.join(w, "prep", "data_ps3.psarc")
+
+
+def save_psarc(work, path):
+    """work/paths.env with its KZ_PSARC line set to path (firstrun.write_paths' form; the other lines are kept)."""
+    p = os.path.join(work, "paths.env")
+    try:
+        with open(p, encoding="utf-8") as f:
+            lines = [ln for ln in f.read().splitlines() if not ln.startswith(': "${KZ_PSARC:=')]
     except OSError:
-        return None
-    return dec if os.path.isfile(dec) and os.path.getsize(dec) == psarc_want(e)[0] else None
-
-
-def psarc_want(e):
-    """(size, SHA-256) of the plaintext archive of KZ_GAME's edition."""
-    ed = edition(e)
-    return (PSARC_SIZE, PSARC_SHA256) if ed == "US" else edition_map.EDITIONS[ed]["psarc"]
-
-
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 22), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def data_archive(e, printed):
-    """The plaintext archive named by the game's "[kz] data ready: <path>" line. The game prints the path in the
-    ANSI code page on Windows and the log is read as UTF-8, so an install folder with accents comes back garbled
-    (#130): take only the file name, a hex hash, and look for it where the game keeps it (edat_cache)."""
-    return os.path.join(edat_cache(e), re.split(r"[\\/]", printed.strip())[-1])
+        lines = []
+    lines.append(': "${KZ_PSARC:=%s}"' % re.sub(r'([\\"$`])', r"\\\1", path))
+    with open(p + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(p + ".tmp", p)
 
 
 def cmd_data(e, a):
-    if archive(e)[0] == "psarc":
+    """With KZ_PSARC there: nothing. With the disc package's .edat (pending_edat): the built game runs once from
+    work/vfs without a window and hands the key it passes for its data archive to this step over a pipe (main.cpp's
+    prepare mode, patch 4024); the player's RPCS3 decrypts the archive with it into KZ_PSARC (rpcs3_import.decrypt
+    with key=), checked by size and SHA-256; then work/vfs gets the archive and its movies (cmd_vfs). The key goes to
+    no file, log or command line; the game's log is work/prepare-data.log. On Windows RPCS3 runs in a hidden console
+    of its own and gets the key on its input from console_feed.py."""
+    edat = pending_edat(e)
+    if not edat:
+        archive(e)
         print("data: the decrypted data_ps3.psarc is used as it is; nothing to prepare", flush=True)
         return
-    u = os.path.join(e["KZ_VFS"], "PS3_GAME", "USRDIR")
-    if prepared_archive(e) and any(f.endswith(".avi") for _, _, fs in os.walk(u) for f in fs):
-        print("data: already prepared", flush=True)
-        return
-    sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
-    import launch   # noqa: E402  (tools/release imports this module: import it only here)
-    argv, _, env, _ = launch.plan(e["KZ_ROOT"], e)
-    log = os.path.join(e["KZ_WORK"], "prepare-data.log")
-    # The run folder, not the saves folder: the game stops at the archive's first open, before it reads a save.
-    env.update(KZ_PREPARE_DATA="1", PS3RECOMP_VK_WINDOW="0", KZ_LOG=log, PS3_VFS_ROOT=e["KZ_VFS"].replace("\\", "/"))
-    secs = int(e.get("KZ_DATA_TIMEOUT") or 900)   # 36 s on an NVMe drive; a slow hard disk takes several minutes
-    print(f"data: opening the game's archive once ({log})", flush=True)
+    w = os.path.abspath(e["KZ_WORK"])
+    dst = data_target(e)
+    exe = data_rpcs3(e)
+    import launch   # noqa: E402  (tools/release, on sys.path since data_rpcs3; it imports this module)
+    import rpcs3_import   # noqa: E402
+    if not exe:
+        raise Fail(rpcs3_import.HELP["no_exe"])
+    import signal
+    # The stop button and firstrun's --timeout send SIGTERM to this process only: SystemExit lets klic_from_game and
+    # rpcs3_import._run_one stop the game and RPCS3, which run in sessions of their own.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(130))
     try:
-        with open(log, "w", encoding="utf-8", errors="replace") as f:
-            rc = subprocess.run(argv, env=env, cwd=e["KZ_VFS"], stdin=subprocess.DEVNULL, stdout=f,
-                                stderr=subprocess.STDOUT, timeout=secs).returncode
-    except subprocess.TimeoutExpired:
-        raise Fail(f"the game had not opened its archive after {secs} s (KZ_DATA_TIMEOUT); see {log}")
-    with open(log, encoding="utf-8", errors="replace") as f:
-        text = f.read()
-    m = re.search(r"^\[kz\] data ready: (.+)$", text, re.M)
-    if not m:
-        raise Fail(f"the game stopped (exit {rc}) before it opened its archive; the last lines of {log}:\n"
-                   + "\n".join(text.splitlines()[-12:]))
-    dec = data_archive(e, m.group(1))
-    size = os.path.getsize(dec) if os.path.isfile(dec) else -1
-    want = psarc_want(e)
-    if (size, sha256_file(dec) if size == want[0] else "") != want:
-        raise Fail(f"the opened archive {dec} is not the tested one ({size} bytes; docs/GETTING-FILES.md); "
-                   "is the game NPUA80856, NPEA00418 or BCES01743 version 01.00?")
-    with open(os.path.join(edat_cache(e), "data_ps3.psarc.ok"), "w", encoding="utf-8") as f:
-        f.write(dec + "\n")
-    extract_movies(e, dec, u)
+        argv, _, env, _ = launch.plan(e["KZ_ROOT"], e, data_step=True)
+    except ValueError as err:
+        raise Fail(str(err))
+    log = os.path.join(w, "prepare-data.log")
+    # The run folder, not the saves folder: the game stops at the archive's key, before it reads a save.
+    env.update(PS3RECOMP_VK_WINDOW="0", KZ_LOG=log, PS3_VFS_ROOT=e["KZ_VFS"].replace("\\", "/"))
+    secs = int(e.get("KZ_DATA_TIMEOUT") or 300)
+    print(f"data: starting the game once, without a window, for the key of its data archive ({log})", flush=True)
+    rec, rc, timed_out = klic_from_game(argv, e["KZ_VFS"], env, log, secs)
+    if timed_out:
+        raise Fail(f"the game did not pass the key of its data archive within {secs} s (KZ_DATA_TIMEOUT); see {log}")
+    if len(rec) != 20 or rec[:4] != b"KZK1" or not any(rec[4:]):
+        n = len(rec)
+        rec[:] = bytes(len(rec))
+        with open(log, encoding="utf-8", errors="replace") as f:
+            last = "\n".join(f.read().splitlines()[-12:])
+        raise Fail(f"the game stopped (exit {rc}) without passing the key of its data archive ({n} bytes came); the "
+                   f"last lines of {log}:\n{last}")
+    key = rec[4:].hex().upper()
+    rec[:] = bytes(len(rec))
+    print("data: the game passed its data key; your RPCS3 decrypts the archive now (3 GB, a minute or two)", flush=True)
+    title = edition_map.sfo_title(os.path.join(e["KZ_GAME"], "PARAM.SFO"))
+    spec = rpcs3_import.files_for(title if title in rpcs3_import.TITLES else rpcs3_import.TITLE)[1]
+    prep = os.path.dirname(dst)
+    res = rpcs3_import.decrypt(exe, [(edat, spec)], prep, log=lambda line: print(line, flush=True), key=key)
+    del key
+    if not res["ok"]:
+        raise Fail("your RPCS3 did not make the data archive: " + "; ".join(p["text"] for p in res["problems"]))
+    os.replace(res["files"][spec[1]], dst)
+    if dst != os.path.abspath(e["KZ_PSARC"]):
+        save_psarc(w, dst)
+        print(f"data: KZ_PSARC is now {dst} (saved in {os.path.join(w, 'paths.env')})", flush=True)
+        e["KZ_PSARC"] = dst
+    cmd_vfs(e, a)
 
 
 # ---------------------------------------------------------------------------------------------------------- build
