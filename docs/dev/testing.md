@@ -45,9 +45,12 @@ which kinds fire where, and the host test: [crash-reports.md](crash-reports.md).
   line `[cellPad] N player(s), ...: port 0 <- slots ..., port 1 <- ...` shows each change.
 - `PAD_STICK="lx,ly,rx,ry,from,to"` holds the sticks in a time window; `PAD_MOUSE_POS`/`PAD_MOUSE_POS_FILE` simulate the
   mouse pointer in menus.
-- `KZ_DEBUG_MENU=1` adds the pause menu's Debug Options; its Next Level ends the level on the VICTORY screen.
-  `tools/menu-bg-check.sh [CYCLES]` uses it to check that the VICTORY background stays flat over several levels
-  (patch 2059; needs the game, a GPU and a display).
+- `KZ_DEBUG_MENU=1` adds the pause menu's Debug Options; its Next Level ends the level's current section on the
+  VICTORY screen (Level 1 has 4 sections; the last one plays the level's closing movie, then the level's VICTORY).
+  `tools/menu-bg-check.sh [LEVELS]` (default 2, about 17 minutes) uses it, driving the game through `PAD_FILE` from
+  what the log shows, to check that the pause and VICTORY backgrounds stay flat over several levels (patch 2059;
+  `tools/menu_bg_classify.py` judges only the frames dumped while one of them was open), that more than 8 movies
+  open (patch 3033) and that the quit reaches the main menu (needs the game, a GPU and a display).
 - `KZ_DEBUG_GIVE="ChainGun:731:0,HandGrenade:3"` gives the player weapons once per level through the game's own
   `PLAYER:AddWeapon(name, ammo, secondary)` (the last one is held) and grenades after them with
   `PLAYER:PickupAmmo(name, count, 0)` (`port/kz1hd/debug_give.h`). `ChainGun` is Rico's M224-A3.
