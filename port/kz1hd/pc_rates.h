@@ -11,7 +11,9 @@
  * mode, a whole number of ticks per game frame: on a 144 Hz cadence a 60 Hz
  * game came out as frames 2 and 3 ticks apart, 13.9 and 20.8 ms (#121,
  * measured 2026-11-24 with V-Sync off: 1% low 47.6 fps at the 60 limit), and
- * on a VRR display the monitor swung between 72 and 144 Hz. From 100 up (120,
+ * on a VRR display the monitor swung between 72 and 144 Hz. At the 30 limit
+ * main.cpp runs the cadence at twice the game clock instead, 60.000 Hz
+ * (KZ_FLIP_LOCK30, flip_lock30.h); the game's vblanks stay at 59.94. From 100 up (120,
  * 144, 165, 240) the clock and the game's vblanks run at the limit, the
  * cadence is 144 in menus and menu_mouse raises it in play (pcoptions.cpp).
  * 0 is Unlimited: the clock at 1000 Hz, one tick per millisecond of the

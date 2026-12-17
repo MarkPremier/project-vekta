@@ -86,6 +86,7 @@ tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
 tools/tests/test_flip_phase.sh
 tools/tests/test_flip_late.sh
+tools/tests/test_flip_lock30.sh
 tools/tests/test_view_aspect.sh
 tools/tests/test_post.sh
 tools/tests/test_vk_debug.sh

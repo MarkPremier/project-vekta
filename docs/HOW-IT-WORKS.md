@@ -40,7 +40,12 @@ itself and its vblank: the frame-rate limit on the PC page (30, 60, 120, 144, 16
 setting, and `KZ_TICK_HZ`, `KZ_VBLANK_HZ` and `KZ_GUEST_VBLANK_HZ` override them (`port/kz1hd/main.cpp`). The game runs
 at most one frame ahead of the screen. At the 60 limit a frame is shown on the next 1/60 s tick, and one that missed
 its tick is shown as soon as it is done, the ticks going on from there (`port/kz1hd/flip_late.h`; `KZ_FLIP_LATE=0`
-waits for the next tick instead). Logic tied to the frame rate was checked at 60 Hz (hints, movement, rate of fire); the
+waits for the next tick instead). At the 30 limit the ticks come at twice the game clock, 60.000 Hz, so a frame is
+shown every second tick with no drift against the game's 30.000 Hz clock (`port/kz1hd/flip_lock30.h`;
+`KZ_FLIP_LOCK30=0` uses the 59.94 Hz cadence instead; there a `KZ_VBLANK_HZ` below 100 counts only with
+`KZ_FLIP_LOCK30=0`). The ticks' phase moves off a flip that lands within 2 ms of a tick, only after a tick that showed
+nothing, so the title and menus, paced by the presents, keep one frame a tick; the moves are logged
+(`[kz] flip cadence moves at 30 fps`). Logic tied to the frame rate was checked at 60 Hz (hints, movement, rate of fire); the
 level scripts' `OnUpdate`, which the game calls once per frame and the scripts count in, runs 30 times per second of
 game time at every rate (`port/kz1hd/script_rate.h`); the
 limits of 120 and up are optional and experimental, with known problems ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).

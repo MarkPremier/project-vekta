@@ -57,7 +57,18 @@ developers are linked.
 - **Uneven frames at the 30 fps limit (2026-11-26).** In Level 1 with the frame-rate limit at 30, frames are shown
   17, 33 or 50 ms apart instead of an even 33 (p99 50.0 ms, 1 % low 20 fps, V-Sync off, headless; the same on the
   release branch before and after the 60 fps latency work; again on 2026-11-27, where about a quarter of the
-  2-second stretches had a 50 ms frame). 60 fps is even. Workaround: play at 60.
+  2-second stretches had a 50 ms frame). 60 fps is even. Workaround: play at 60. Cause (measured 2026-12-17, Level 1
+  route, V-Sync off): the game frames on its own clock at exactly 30.000 Hz, while the port showed flips on a 59.94 Hz
+  cadence (16683 us a tick), so every ~17 s the frames crossed a tick's edge and a run of them came out 17 and 50 ms
+  apart (93.6 % of frames even). The PS3 itself likely beats the same way (inferred: a 59.94 Hz vblank against a
+  30.000 Hz clock). Since then the cadence at the 30 limit is twice the game clock, 60.000 Hz with no drift
+  (`port/kz1hd/flip_lock30.h`; `KZ_FLIP_LOCK30=0` turns it off, and is needed with it for a `KZ_VBLANK_HZ` below 100
+  to count at 30): a pacing change of the port's presentation, the game clock is untouched. Checked 2026-12-17 in
+  Level 1 (5.5 min of play, V-Sync off; 2.5 min with V-Sync on): 99.6 % of frames even (99.2 % with V-Sync on)
+  against 94.6 % (94.0 %) with `KZ_FLIP_LOCK30=0` in the same build, and no 17 s beat. The ticks move about 15 to 20
+  times while a level loads and starts and once after a long frame (a new texture), logged as
+  `[kz] flip cadence moves at 30 fps`; the title and menus keep their rate. Below 30 the moves come often, with
+  pacing no worse than before (host simulation).
 - **One crash when a rocket exploded in Level 11 (2026-11-11).** At 144 Hz in `11.SDDockingBay` the game closed
   once when a rocket launcher shot exploded: an SPU job's host stack was 8 bytes off alignment. Not seen again in two
   full plays of the chapter. If it happens, keep `play.log` and the core and play on with the stack tripwire build

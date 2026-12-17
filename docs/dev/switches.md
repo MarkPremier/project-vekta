@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-248 switches: 105 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+249 switches: 106 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -34,6 +34,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_EBOOT_CHECK` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md) |
 | `KZ_FIOS_SPU` | [native_ppu/fios_inflate.cpp](../../port/kz1hd/native_ppu/fios_inflate.cpp) | [performance.md](performance.md) |
 | `KZ_FLIP_LATE` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md) |
+| `KZ_FLIP_LOCK30` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
 | `KZ_FLIP_PHASE_US` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FLIP_PLAY_HZ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_FRAME_WAIT_SPIN` | [native_ppu/clock.cpp](../../port/kz1hd/native_ppu/clock.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [performance.md](performance.md) |
@@ -112,7 +113,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_TICK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [GLOSSARY.md](../GLOSSARY.md), [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [perf-bench.md](perf-bench.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [ps3recomp-v018-migration.md](ps3recomp-v018-migration.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_UNLOCK_LEVELS` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_USER_HANDLER_WAIT` | [native_ppu/psgl_label_wait.cpp](../../port/kz1hd/native_ppu/psgl_label_wait.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [wws-jm-post.md](wws-jm-post.md) |
-| `KZ_VBLANK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [port-journal.md](port-journal.md) |
+| `KZ_VBLANK_HZ` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [port-journal.md](port-journal.md) |
 | `LOCALAPPDATA` | patch 2099 | [BUILDING.md](../BUILDING.md), [INSTALL.md](../INSTALL.md) |
 | `NV0039_DBG` | patch 2035 |  |
 | `NV0039_DUMP` | patch 2035 | [wws-jm-post.md](wws-jm-post.md) |

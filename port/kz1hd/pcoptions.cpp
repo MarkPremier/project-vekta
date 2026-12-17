@@ -350,7 +350,8 @@ extern "C" void kz_pc_settings_env(void)
      * it, so at 144 it held the 144 Hz clock to ~72 fps (a frame over one tick
      * waits for the next two). In play from 120 up menu_mouse raises it to 1000,
      * every frame through at once (~90-115 fps in Level 1). At 60 or 30 it is
-     * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121). */
+     * the PS3's 59.94 in every V-Sync mode (pc_rates.h, #121); at 30 main.cpp
+     * runs it at 60.000 instead (KZ_FLIP_LOCK30, flip_lock30.h). */
     { char b[32];
       snprintf(b, sizeof b, "%d", pc_tick_hz(fps)); setenv("KZ_TICK_HZ", b, 0);
       snprintf(b, sizeof b, "%g", pc_guest_vblank_hz(fps)); setenv("KZ_GUEST_VBLANK_HZ", b, 0);

@@ -51,6 +51,11 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)).
 
 ### Fixed
+- Uneven frames at the 30 fps limit: the flips were shown on a
+  59.94 Hz cadence against the game's own 30.000 Hz clock, so every ~17 s a run of frames came out 17 and 50 ms
+  apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even
+  against 94.6 %); game time is unchanged.
+  `KZ_FLIP_LOCK30=0` brings back the old cadence ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - The first run's questions (`scripts\run.cmd`, `scripts/run.sh`) now offer "From my disc": the copied Killzone
   Trilogy disc's folder, its `DATA000.PKG` or a copy of the European disc's folder, as the setup's "Your game" page
   and `--disc` take them. A disc folder or package typed where RPCS3's folder is asked is tried as the disc instead
