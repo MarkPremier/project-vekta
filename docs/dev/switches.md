@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-250 switches: 107 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
+251 switches: 108 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 71 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -31,6 +31,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_DEBUG_GIVE` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEBUG_GOD` | [main.cpp](../../port/kz1hd/main.cpp) | [ROADMAP.md](../ROADMAP.md), [SCREENSHOTS.md](../SCREENSHOTS.md), [editions.md](editions.md), [frame-map.md](frame-map.md), [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_DEBUG_MENU` | [stubs.cpp](../../port/kz1hd/stubs.cpp) | [FEATURES.md](../FEATURES.md), [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [trophies.md](trophies.md) |
+| `KZ_DEFPROG_CACHE` | [native_ppu/defprog.cpp](../../port/kz1hd/native_ppu/defprog.cpp) | [performance.md](performance.md) |
 | `KZ_EBOOT_CHECK` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md) |
 | `KZ_FIOS_SPU` | [native_ppu/fios_inflate.cpp](../../port/kz1hd/native_ppu/fios_inflate.cpp) | [performance.md](performance.md) |
 | `KZ_FLIP_LATE` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md) |
