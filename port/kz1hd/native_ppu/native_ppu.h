@@ -33,6 +33,13 @@ void kz_native_skip(const char* name);
 void kz_native_report_all(void);
 /* Registers a function kz_native_report_all calls at quit (up to 8). */
 void kz_native_at_quit(void (*fn)(void));
+/* psgl_label_wait.cpp: on the GCM user handler's thread, waits for the fence before PostChain::QueueFrameJobs
+ * (0: the frame is left to the render thread), and for the label before PSGL's label wait (the backstop). */
+int kz_user_handler_frame_wait(ppu_context* ctx);
+void kz_user_handler_label_wait(ppu_context* ctx);
+/* Its counts for the [kz-stats] line: the handler's calls, waits, frames left to the render thread, backstop writes, and the longest wait
+ * since the last call (us). */
+void kz_user_handler_stats(unsigned* calls, unsigned* waits, unsigned* deferred, unsigned* late, unsigned* max_us);
 
 /* Round to single, as the guest's single-precision instructions do. */
 static inline double S(double x) { return (double)(float)x; }

@@ -8,7 +8,8 @@ tool answers which question, and the machine's locks: [tooling.md](tooling.md); 
 `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG` runs the game with no window for SECONDS (default 60) from the run
 folder (`KZ_VFS`), with the per-wait diagnostic lines filtered out of LOG. SIGTERM is ignored by the game, so the
 script ends it with SIGKILL. `KZ_STATS=1` prints a `[kz-stats]` line every 2 s: flips, queued flips, the gap between
-flips, heap use and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock).
+flips, heap use and game ticks (60 flips and 120 ticks per 2 s = 60 fps on a 60 Hz game clock), and the GCM user
+handler's label wait (`uh=` and `uhmax=`, [wws-jm-post.md](wws-jm-post.md#the-user-handler-and-the-command-buffer-2026-11-28)).
 
 Keep test runs away from your own saves: copy `work/vfs` to `work/vfs-test` and run with `KZ_VFS=work/vfs-test`.
 Delete the test save under `gamedata/dev_hdd0/home/00000001/savedata/NPUA80856` before a scripted run from the start:

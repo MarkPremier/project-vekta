@@ -45,6 +45,18 @@ level scripts' `OnUpdate`, which the game calls once per frame and the scripts c
 game time at every rate (`port/kz1hd/script_rate.h`); the
 limits of 120 and up are optional and experimental, with known problems ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 
+## Graphics interrupts
+
+The game's vblank, flip and user-command handlers run on a thread of their own, as on the PS3's graphics interrupt
+thread (`cellGcmHleSetIsrThread`, on in `port/kz1hd/stubs.cpp`). At the end of each frame the game writes a user
+command and, after it, a fence; the handler then waits for that fence before it starts the frame's post-processing
+jobs. PSGL's wait writes into the command buffer when the fence has not been reached yet, the same buffer the render
+thread is writing; a lock keeps the two apart only around the command and the fence. So on the interrupt thread the
+port waits for the fence first, without that lock, and PSGL's wait finds it reached; when it does not come within
+20 ms, the handler leaves the frame to the render thread, which queues it itself as the game does when the handler is
+late (`port/kz1hd/native_ppu/psgl_label_wait.cpp`, [dev/wws-jm-post.md](dev/wws-jm-post.md);
+`KZ_USER_HANDLER_WAIT=0` turns it off).
+
 ## Where to read more
 
 - [docs/dev/recomp-plan.md](dev/recomp-plan.md): the original plan and the reasoning behind it.

@@ -658,3 +658,61 @@ Glow (`glow = 0-100`, `rsx_vulkan_set_glow_strength(kz_post_256(pct))`, 100 % = 
 lit pixels in the glow source). At 100 % every output equals `check_dump.sh` at strength 256 on every pixel; at 0 % every
 output equals it at strength 0 (MLAA and motion blur only), while the 256 reference differs there by about 8000 pixels:
 the glow alone.
+
+## The user handler and the command buffer (2026-11-28)
+
+The chain is started by the game's GCM user handler, `func_00111078` (registered with `cellGcmSetUserHandler`, OPD
+`0x005CCE68`), which calls `FUN_00110E74(*(u32*)0x8285A0, arg)`. `FUN_00110E74` takes the lwmutex at `S+8`, returns if
+`S+0x184` already holds `arg`, waits for the fence at index `S+0x17C` (`FUN_00321518` -> PSGL's label wait
+`func_00355334`), queues the jobs of the frame's parity, flips the parity and stores `arg`. The only writer of
+`GCM_SET_USER_COMMAND` (method `0xEB00`) is `FUN_0036071C`, called by `FUN_001109E8` at the end of each frame on the
+render thread: the counter `S+0x180` is incremented, written as the command's argument in a 128-byte line of its own,
+and the fence `S+0x17C` (`0x1D6C` `0xC00`, `0x1D70` the swizzled counter, `func_00355228`) comes right after it.
+
+`func_00355334(fence)` returns when the label at the context's label area `+0xC00` has reached `fence+4` (a cached copy
+first, then the label; the compare wraps). Otherwise it writes `0x1710` and `0x1714` three times at `current`, publishes
+put (`func_00317444`: put = `current`), and polls the label with `sys_timer_usleep(30)`. The render thread's inline
+writers store a packet's words and then `current`. The lwmutex at `S+8` is taken only by `FUN_00110E74` and
+`FUN_001109E8` (corrected 2026-12-11; the first version of this section said nothing guards the context), so the
+handler's wait never meets the user command and the fence themselves; every other render-thread write (the post
+draws and the HUD after `FUN_001109E8`, the next frame) takes no lock, and PSGL's own lock pair around the block
+hand-out (`func_0031D668`/`func_0031D66C`) is empty. The race is between the handler's wait and those writes.
+
+The render thread queues the frame itself when the handler has not: `Rasterizer_EndFrame` (`FUN_0021E28C`, slot 17
+of the rasterizer) calls `FUN_00110E74(S, S+0x180)` when `S+0x180 != S+0x184`. `GameSystem::UpdateAndDraw`
+`0x21AB28` calls it when bit `0x1` of its mask is set (`*(gs+0x228) & 1`) and, later in the same call, reaches
+`FUN_001109E8` through `FUN_0029C444` when bit `0x4` is set; `RunSession` `0x106D8` passes `0xFF1F` (both),
+`FlushStreaming` `0x21BDF8` `0x100` (neither). So the EndFrame of frame N+1 runs before its CopyFrame, and picks up
+frame N when the handler has not. The flip handler (`0x360D28`) and the vblank handlers (`0x360DC4` GCM, `0x360EA4`
+RESC; registered in `psgl_Device_SetupDisplay` `0x363134`) write no FIFO word themselves; each then calls a hook of
+the device object at `*0x1321EA4` (`+0x238`, `+0x23C`). ASSUMPTION: nothing sets those hooks after
+`0x363134` clears them (a scan of the decompiles for stores at those offsets found none in PSGL, but the object is
+reached through the TOC, so the scan is not complete). `glFinishFenceNV` has one other caller,
+`ColorizePass::Apply` `0x3D3AE0`, on the render thread today; the wait below leaves it alone (it is not on a host
+thread), so the handler is the only path from the interrupt thread to `func_00355334` while that stays so.
+
+In the port the handler runs on the graphics interrupt thread, and the walker raises it when it reads the `0xEB00`. When
+the walker stops between the command and the fence (put ended there), the handler's wait writes its 32 bytes and
+publishes put while the render thread writes at the same `current`. `KZ_CTX_WATCH` (a diagnostic on the
+`diag/fifo-watch` and `diag/fifo-fix` branches, not in releases) saw the handler's label wait on the render thread's
+context (host thread `0x7FFFxxxx`, r13 `0x10F07000`, through `0x003215C0`), about 4 calls a second in 2-player play,
+and with the wait below in place one of 134 calls in a match had to wait for its label, a call that would otherwise
+have written. Two writers on `current` lose packets or leave a slot nobody wrote below put, holding a word of an older
+lap, and a publish can put the walker in front of words not yet written: what the four split-screen incidents seen on
+Windows show (an old-lap float pair before a valid `0x1714`, inside an invalidate, then a resync that broke the HUD
+and menus).
+
+`port/kz1hd/native_ppu/psgl_label_wait.cpp`, since 2026-12-11, runs before the lifted `FUN_00110E74` on a host
+thread of the runtime's own (thread id `0x7FFF0000` or more; the render thread is guest thread 1). Without the lwmutex
+it looks the fence up as `glFinishFenceNV` does and waits until its label is reached or `S+0x184` holds the frame
+(the render thread queued it), yielding for 2 ms and then sleeping 100 us at a time, for at most 20 ms. Then the
+lifted function runs and PSGL's wait finds the label reached, or the frame done, and writes nothing. After 20 ms the
+handler returns without queuing and `FUN_0021E28C` queues the frame on the render thread, as when the handler is
+late in the game itself. This first wait holds no lock, so the render thread never waits for it; only the
+backstop below, which the frame order makes practically unreachable (it is counted as `late`), waits under the
+lwmutex. The first version (2026-11-28) waited inside `func_00355334`, under the lwmutex, and after 20 ms let PSGL's
+wait write as before: a window made narrower, not closed, and a render thread that reached `FUN_00110E74` or
+`FUN_001109E8` meanwhile waited for it. That check stays as a backstop, for a `FUN_001109E8` that sets the fence
+again between the wait and the lwmutex; `KZ_STATS` counts all three on its line (`uh=` calls/waits/frames left to the render
+thread/backstop writes, `uhmax=` the longest wait of the last 2 s) and the quit line sums them.
+`KZ_USER_HANDLER_WAIT=0` turns it off. Host test: `tools/tests/test_label_wait.sh`.

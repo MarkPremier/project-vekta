@@ -118,6 +118,7 @@ tools/tests/test_vk_disk_cache.sh
 tools/tests/test_vk_wsi.sh
 tools/tests/test_vk_pcache_lock.sh
 tools/tests/test_vk_pcache_saved.sh
+tools/tests/test_label_wait.sh
 tools/tests/test_savedata_autosave2.sh
 tools/tests/test_np_drm_hook.sh
 tools/tests/test_klic_pipe.sh

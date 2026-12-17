@@ -323,6 +323,7 @@ static void kz_tick_rate(void)
  * may refuse), the logs are flushed, and nothing else is torn down. */
 extern "C" int cellSaveData_quiesce(unsigned max_ms);
 void kz_native_report_all(void);   /* native_ppu/native_ppu.cpp */
+void kz_user_handler_stats(unsigned* calls, unsigned* waits, unsigned* deferred, unsigned* late, unsigned* max_us);   /* native_ppu/psgl_label_wait.cpp */
 /* PS3RECOMP_VK_VALIDATION's counts per message ID (patch 2064), before an _exit. */
 extern "C" void kz_validation_summary(void)
 {
@@ -630,11 +631,16 @@ static DWORD WINAPI frame_clock(LPVOID)
              * waited and the longest wait */
             static const kz_skin_stats none{};
             const kz_skin_stats* sk = kz_skin_stats_get ? kz_skin_stats_get() : &none;
-            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus\n",
+            /* uh: the GCM user handler's calls, fence waits, frames it left to the render thread, PSGL waits that wrote after
+             * 20 ms (psgl_label_wait.cpp); uhmax: its longest wait in these 2 s */
+            unsigned uh_c, uh_w, uh_d, uh_l, uh_max;
+            kz_user_handler_stats(&uh_c, &uh_w, &uh_d, &uh_l, &uh_max);
+            fprintf(stderr, "[kz-stats] t=%llus flips=%u queued=%d gap=%ums heap=%zuMB ticks=%u uh=%u/%u/%u/%u uhmax=%.1fms skin busy=%lu late=%lu stale=%lu wait=%llums maxwait=%uus\n",
                     (unsigned long long)(now / 1000),
                     cellGcm_flip_request_count(),
                     (int)(cellGcm_flip_written_count() - cellGcm_flip_request_count()),
-                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max);
+                    s_present_gap_max_us / 1000, kz_heap_bytes() >> 20, ticks, uh_c, uh_w, uh_d, uh_l, uh_max / 1e3,
+                    sk->busy, sk->late, sk->stale, (unsigned long long)(sk->wait_us_total / 1000), sk->wait_us_max);
             s_present_gap_max_us = 0; s_present_n = 0;
             next_stats = now + 2000;
         }
