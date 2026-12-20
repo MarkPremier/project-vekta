@@ -73,6 +73,11 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- The game's own heap no longer grows by about 0.4 MiB each time a level is left for the menus. The game never
+  freed a font's kerning lists when it unloaded the font (the PS3 game has the same leak), and the menus' fonts are
+  loaded again after every level. Six Level 1 enter and quit cycles now end at the same heap size as the first
+  (37.0 MiB in the menu, against 37.5 to 39.6 MiB on an earlier build); nothing on screen changes. `KZ_FONT_LEAK_FIX=0` keeps the
+  old behaviour ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - Uneven frames at the 30 fps limit: the flips were shown on a
   59.94 Hz cadence against the game's own 30.000 Hz clock, so every ~17 s a run of frames came out 17 and 50 ms
   apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even

@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-252 switches: 109 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 69 named in no doc.
+253 switches: 110 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 69 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -39,6 +39,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_FLIP_LOCK30` | [main.cpp](../../port/kz1hd/main.cpp) | [HOW-IT-WORKS.md](../HOW-IT-WORKS.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
 | `KZ_FLIP_PHASE_US` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FLIP_PLAY_HZ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [port-journal.md](port-journal.md) |
+| `KZ_FONT_LEAK_FIX` | [native_ppu/font.cpp](../../port/kz1hd/native_ppu/font.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
 | `KZ_FRAME_WAIT_SPIN` | [native_ppu/clock.cpp](../../port/kz1hd/native_ppu/clock.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [performance.md](performance.md) |
 | `KZ_GLOW` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_GLYPHS` | [glyphs.cpp](../../port/kz1hd/glyphs.cpp) | [port-journal.md](port-journal.md) |

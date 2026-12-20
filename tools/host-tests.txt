@@ -133,3 +133,4 @@ tools/tests/test_defprog_cache.sh
 tools/tests/test_cg_skip.sh
 tools/tests/test_guest_heap.sh
 tools/tests/test_frametimes_heap.py
+tools/tests/test_font_kerning.sh
