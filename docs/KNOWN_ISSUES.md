@@ -114,6 +114,17 @@ developers are linked.
   people, a real second controller or on Windows. Taking player 2's controller out pauses the match; putting it back
   resumes it. While two play, AMD FSR 3.1 and NVIDIA DLSS rest and the picture is stretched from their render size,
   as with a lower Internal Resolution. Reports are welcome.
+- **In split screen, player 2 often sees no bullet tracers, and old bullet marks past the game's limit fade faster
+  (2026-12-17).** This is the game's own code, which the port does not change. The tracer draw (`func_001D39C0`)
+  runs for the first view per frame whose frustum holds the tracers' bounding box, and then resets that box to a
+  small one at the map's origin; whenever player 1's view draws them, player 2's view gets none unless it looks
+  toward the map's origin, its own shots included. Bullet marks are held in `DecalInstance` objects, one per
+  surface material and ammunition, updated for each view that sees them through drawable slot 5 0xC3AA8 (0xC3524,
+  which builds new marks at 0xC2FD8 and fades at 0xBFB50). Only the oldest marks of an instance over 3 x its
+  `Decal Threshold` vertices fade, and with no frame guard they fade about twice as fast when both views see that
+  instance in the same frame; marks under the threshold never fade. The fade speed is inferred from the code, not
+  measured. Found by reading the game's code and counting calls per frame in four Two Players runs and one one-player run (Linux, scripted
+  input); not compared against RPCS3 or a PS3. A fix for split screen would be an opt-in enhancement.
 - **The European edition is not yet played through (2026-11-25).** Every level of NPEA00418 and of the European
   disc loads and reaches play on Linux, the German and Italian menus were seen, and on Windows the setup built both
   and reached the menu (a virtual machine). Not yet checked: play past each level's start, saves loaded back, and
