@@ -121,6 +121,8 @@ python3 tools/kzbuild.py data   # only for the disc package's .edat: the data ar
 - `tools/lift.sh` and `tools/build.sh` run as many jobs as the free memory and the physical cores allow (1.5 GiB
   each, at most 16, the rule `tools/install.sh` uses); the build has about 220 steps, and the lifted PPU code takes
   most of the time and memory. `KZ_JOBS=N` sets the number.
+- `KZ_LEAN_DRAIN=0` (read by the lift, default on) lifts the PPU code with a trampoline check after every call, as
+  before patch 3049; it is for an A/B of that patch (docs/dev/performance.md, "Lifter code generation").
 - These scripts run `tools/kzbuild.py patch`, `lift`, `vfs` and `build`: the steps are Python, so the same code will
   build on Windows (`tools/kzbuild.py env` prints the paths they use).
 - `KZ_MARCH` sets the CPU target (default `x86-64-v3`, AVX2; `x86-64-v4` for AVX-512 machines). For

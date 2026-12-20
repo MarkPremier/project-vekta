@@ -417,6 +417,10 @@ def cmd_lift(e, a):
         with open(j(k, "analysis", "func_names.txt"), "w", encoding="utf-8", newline="\n") as f:
             f.writelines(f"0x{a:08X} {n}\n" for a, n in sorted(edition_map.func_names(starts, rows).items()))
         names = ["--func-names", j(k, "analysis", "func_names.txt")]
+    # Patch 3049's --lean-drain: no trampoline check after a direct call that cannot leave one; KZ_LEAN_DRAIN=0 (read
+    # here, at lift time; default on) lifts with every check, for an A/B.
+    if e.get("KZ_LEAN_DRAIN", "1") != "0":
+        names.append("--lean-drain")
     # 0x3B5CB0/0x3B5DD4: its libc setjmp/longjmp, which Lua 4.0 raises its errors with; 0x52F740: the code's end.
     run([py, j(t, "ppu_lifter.py"), eboot, "--functions", j(k, "analysis", "functions.json"), "--hle-stubs",
          j(k, "analysis", "EBOOT.imports.json"), "--setjmp", guest(ed, rows, 0x3B5CB0), "--longjmp",

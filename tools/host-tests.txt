@@ -17,6 +17,7 @@ tools/tests/test_ffmpeg_build.py
 tools/tests/test_stage_links.py
 tools/tests/test_dlss_distribution.py
 tools/tests/test_kzbuild.py
+tools/tests/test_lean_drain.sh
 tools/tests/test_psarc_ls.py
 tools/tests/test_payload.py
 tools/tests/test_patch_left_out.py

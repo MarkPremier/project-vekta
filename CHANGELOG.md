@@ -25,6 +25,12 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- The translated game code checks for a pending jump into another piece of code only after the calls that can
+  leave one (patch 3049): 66,667 of its 80,476 checks are gone and the program is 2.6 MB smaller. On the Level 1
+  route replays the frame rate rose by 2.2 % (144 Hz) and 1.1 % (60 Hz), and the main thread uses about 2 % less
+  time a frame; on the Level 9 yard route replay by 0.7 % at 60 Hz (its 45 compared frames within the visual
+  check's bound) and no measurable change at 144 Hz (three pairs each). `KZ_LEAN_DRAIN=0` at lift time keeps
+  every check ([docs/dev/performance.md](docs/dev/performance.md)).
 - Fewer of the game's shader constant updates: about 83 % of the values the game sets before each draw are the
   ones already there. A fragment constant equal to the last one sent is no longer written again, and the vertex
   constant setters run natively. On a Level 1 route replay the frame rate rose by about 4 % (94 to 98 fps, five

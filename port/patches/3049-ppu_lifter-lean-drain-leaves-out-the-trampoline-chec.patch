@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Sun, 20 Dec 2026 05:45:28 -0300
+Subject: [PATCH] ppu_lifter: --lean-drain leaves out the trampoline check
+ after a call that cannot leave one
+
+Every direct call in lifted code is followed by DRAIN_TRAMPOLINE: a load of the thread-local g_trampoline_fn, a
+test and a branch to a loop that runs a pending cross-fragment branch. Killzone HD's lift has 80,476 of them. Only a
+callee whose own body stores g_trampoline_fn (a branch to another fragment, a tail call, a fall-through chain) can
+return with it set, since every call a lifted body makes is drained before the body goes on; after a call to any
+other lifted function the check never fires.
+
+--lean-drain (off by default; the output is unchanged without it) runs after the mid-function pass and drops the
+check after a direct call to a function that is lifted in the same run, whose emitted body stores no
+g_trampoline_fn and has no fall-through continuation, reaches no syscall (lv2_syscall) and no HLE import
+(ps3_hle_call), and is not a PPU_LIFT_NATIVE override (the port's own code). Indirect calls, calls to functions the
+run does not lift and calls to the excluded ones keep their drain. On Killzone HD it drops 66,667 of the 68,670
+drains after direct calls (the other 11,795 follow indirect calls).
+
+A body changed later with tools/ppu_function_splice.py must not start storing g_trampoline_fn while its callers'
+drains are left out: re-lift instead.
+
+tools/test_ppu_lean_drain.py lifts a caller of a leaf, a cross-fragment branch, a syscall, a fall-through, a native
+override, an unlifted address and an indirect call, and checks that only the leaf's drain goes, and that nothing
+changes without the option.
+
+Seen in the game (2026-12-20, NITRO: i7-13620H, RTX 4050 Laptop, headless, cores 0-3; tools/perf/ab.sh, 3
+alternating pairs per route against the same tree lifted without the option): the program's code 2.66 MB smaller;
+fps +2.18 % [+0.46, +3.90 %] and the main thread -2.31 % on the Level 1 route replay at 144 Hz, +1.14 % [+0.21,
++2.07 %] and -1.97 % at 60 Hz, +0.72 % [+0.07, +1.37 %] on the chapter 9 yard at 60 Hz (its 45 compared frames
+within the visual bound), +0.37 % [-3.2, +3.9 %] there at 144 Hz. A build whose left-out checks abort when a
+trampoline is pending replayed the Level 1 and the yard routes to the end without one.
+---
+ tools/ppu_lifter.py          |  37 ++++++++++++
+ tools/test_ppu_lean_drain.py | 111 +++++++++++++++++++++++++++++++++++
+ 2 files changed, 148 insertions(+)
+ create mode 100644 tools/test_ppu_lean_drain.py
+
+diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
+index 27cf1e5..656ce01 100644
+--- a/tools/ppu_lifter.py
++++ b/tools/ppu_lifter.py
+@@ -4320,6 +4320,36 @@ class PPULifter:
+                              f"0x{best[a].end_addr:08X} end\n")
+         return out
+ 
++    _DRAIN_CALL_RE = re.compile(r'\b(\w+)\(ctx\); DRAIN_TRAMPOLINE\(ctx\);')
++
++    def lean_drain(self) -> int:
++        """--lean-drain: drop the DRAIN_TRAMPOLINE check after a direct call to
++        a function that cannot return with g_trampoline_fn set. Only a body that
++        stores g_trampoline_fn (a cross-fragment branch, a tail call, a
++        fall-through chain) returns with it set: every call it makes drains
++        before going on. So a callee is safe when it is lifted here, its
++        emitted body has no such store and no fall-through, it is not a
++        PPU_LIFT_NATIVE override (the port's code), and it reaches no HLE
++        import or syscall (host code, which may run guest code). Indirect
++        calls keep their drain. Returns the number of checks dropped."""
++        native = _native_overrides()
++        safe = {f.name for f in self._emit_functions()
++                if not f.fallthrough_to and f.name not in native
++                and not any("g_trampoline_fn" in bl or "ps3_hle_call" in bl
++                            or "lv2_syscall" in bl for bl in f.body_lines)}
++        dropped = 0
++
++        def sub(m):
++            nonlocal dropped
++            if m.group(1) not in safe:
++                return m.group(0)
++            dropped += 1
++            return f"{m.group(1)}(ctx);"
++        for f in self.functions:
++            f.body_lines = [self._DRAIN_CALL_RE.sub(sub, bl) if "DRAIN_TRAMPOLINE" in bl else bl
++                            for bl in f.body_lines]
++        return dropped
++
+     def _outside_code(self, tgt: int) -> bool:
+         """True if tgt is outside the executable window AND not an import stub.
+ 
+@@ -5277,6 +5307,10 @@ def main() -> None:
+                              "PS3RECOMP_PPU_RESV_OPEN_COUNT=1 can skip "
+                              "reservation-break scans. Output is unchanged "
+                              "without it")
++    parser.add_argument("--lean-drain", action="store_true",
++                        help="Leave out the trampoline drain after a direct "
++                             "call to a function that never returns with "
++                             "g_trampoline_fn set (see PPULifter.lean_drain)")
+     parser.add_argument("--weak", action="store_true",
+                         help="Emit lifted function definitions as weak symbols "
+                              "so a port's idiomatic overrides (strong symbols "
+@@ -5857,6 +5891,9 @@ def main() -> None:
+     if total_mid:
+         print(f"  Generated {total_mid} mid-function tail-entry wrappers total")
+ 
++    if args.lean_drain:
++        print(f"  --lean-drain: {lifter.lean_drain()} drain check(s) left out")
++
+     # Every patch must have landed in a lifted function: one at an address no
+     # function covers would otherwise vanish without a word.
+     if lifter.insn_patches:
+diff --git a/tools/test_ppu_lean_drain.py b/tools/test_ppu_lean_drain.py
+new file mode 100644
+index 0000000..a0c22ea
+--- /dev/null
++++ b/tools/test_ppu_lean_drain.py
+@@ -0,0 +1,111 @@
++#!/usr/bin/env python3
++"""--lean-drain checks for the PPU lifter: the trampoline drain after a direct
++call is left out only when the callee cannot return with g_trampoline_fn set.
++
++A lifted function hands a cross-fragment branch, a tail call or a fall-through
++to its caller by storing g_trampoline_fn and returning; the caller's
++DRAIN_TRAMPOLINE after the call runs it. Every call a lifted body makes is
++drained before the body goes on, so only a body that stores g_trampoline_fn
++itself can return with it set. A drain after a call to any other lifted
++function is a thread-local load and a branch that never fires (about 83 % of
++the drains in a large title).
++
++Pinned here: the drain stays after a call to a function that branches to
++another fragment, ends in a fall-through, reaches a syscall or an HLE import,
++is a PPU_LIFT_NATIVE override, or is not lifted at all; it goes after a call
++to a plain leaf; indirect calls keep theirs; without --lean-drain nothing
++changes.
++
++Usage:  py -3 tools\\test_ppu_lean_drain.py
++"""
++
++import os
++import sys
++
++TOOLS = os.path.dirname(os.path.abspath(__file__))
++sys.path.insert(0, TOOLS)
++
++import ppu_disasm                                                   # noqa: E402
++from ppu_lifter import PPULifter                                    # noqa: E402
++
++BASE = 0x10000
++A, LEAF, TAIL, TAILT, SYS, FALL, NATIVE, ICALL = (BASE + 0x100 * i for i in range(8))
++OUTSIDE = BASE + 0x2000      # a call target nothing lifts
++
++
++def w_b(src, dst, link=False): return (18 << 26) | ((dst - src) & 0x3FFFFFC) | int(link)
++def w_blr():                   return (19 << 26) | (20 << 21) | (16 << 1)
++def w_bctrl():                 return (19 << 26) | (20 << 21) | (528 << 1) | 1
++def w_li(rt, si):              return (14 << 26) | (rt << 21) | (si & 0xFFFF)
++def w_sc():                    return 0x44000002
++
++
++def program():
++    """{start: words} of the test functions."""
++    calls = [LEAF, TAIL, SYS, FALL, NATIVE, OUTSIDE]
++    a = [w_b(A + 4 * i, t, link=True) for i, t in enumerate(calls)] + [w_bctrl(), w_blr()]
++    return {
++        A: a,
++        LEAF: [w_li(3, 1), w_blr()],
++        TAIL: [w_b(TAIL, TAILT)],             # a branch to another fragment: a trampoline
++        TAILT: [w_blr()],
++        SYS: [w_li(11, 141), w_sc(), w_blr()],
++        FALL: [w_li(3, 2)],                   # runs on into the next address
++        NATIVE: [w_li(3, 3), w_blr()],
++        ICALL: [w_blr()],
++    }
++
++
++def lift(lean, native=""):
++    os.environ["PPU_LIFT_NATIVE"] = native
++    lifter = PPULifter(prefix="")
++    for start, words in sorted(program().items()):
++        insns = [ppu_disasm.decode(w, start + 4 * i) for i, w in enumerate(words)]
++        lifter.lift_function(insns, start, start + 4 * len(words))   # appends to lifter.functions
++    dropped = lifter.lean_drain() if lean else 0
++    body = "\n".join(lifter.functions[0].body_lines)
++    return dropped, body
++
++
++FAILS = []
++
++
++def check(name, ok):
++    print(f"{'ok  ' if ok else 'FAIL'} {name}")
++    if not ok:
++        FAILS.append(name)
++
++
++def drained(body, start):
++    return f"func_{start:08X}(ctx); DRAIN_TRAMPOLINE(ctx);" in body
++
++
++def main() -> int:
++    native = f"func_{NATIVE:08X}"
++    dropped, body = lift(False, native)
++    check("without --lean-drain every direct call keeps its drain",
++          dropped == 0 and all(drained(body, t) for t in (LEAF, TAIL, SYS, FALL, NATIVE, OUTSIDE)))
++
++    dropped, body = lift(True, native)
++    check("the call to a plain leaf loses its drain",
++          f"func_{LEAF:08X}(ctx);" in body and not drained(body, LEAF))
++    check("a callee that branches to another fragment keeps it", drained(body, TAIL))
++    check("a callee that reaches a syscall keeps it", drained(body, SYS))
++    check("a callee that falls through keeps it", drained(body, FALL))
++    check("a PPU_LIFT_NATIVE override keeps it", drained(body, NATIVE))
++    check("a callee that is not lifted keeps it", drained(body, OUTSIDE))
++    check("the indirect call keeps it", "ps3_indirect_call(ctx); DRAIN_TRAMPOLINE(ctx);" in body)
++    check("one drain left out in all", dropped == 1)
++
++    dropped, body = lift(True)
++    check("the same callee, not native, loses its drain", not drained(body, NATIVE) and dropped == 2)
++
++    if FAILS:
++        print(f"\n{len(FAILS)} check(s) failed")
++        return 1
++    print("\nall --lean-drain checks passed")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())

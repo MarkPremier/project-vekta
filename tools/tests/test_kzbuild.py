@@ -166,6 +166,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ppu = calls[2]
     check(ppu[2] == "func_0012,func_00AB" and ppu[3] is None, f"PPU_LIFT_NATIVE in file order, then line: {ppu[2:]}")
     check(ppu[1][ppu[1].index("-j") + 1] == "5" and "--setjmp" in ppu[1], f"the PPU lift's arguments: {ppu[1]}")
+    check("--lean-drain" in ppu[1], f"the PPU lift leaves out drains that never fire (patch 3049): {ppu[1]}")
     check(calls[5][3] == "ab05_spu_func_01F0" and calls[5][2] == "func_0012,func_00AB", "SPU_LIFT_NATIVE from SPU on")
     check(json.loads((root / "work" / "lift" / "analysis" / "seeds.json").read_text()) == ["0x10", "0x20"],
           "seeds.json: the seed lines without comments or blanks")
@@ -174,6 +175,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check(f'#define KZ_EBOOT_SHA256 "{hashlib.sha256(data).hexdigest()}"' in eid and
           f"#define KZ_EBOOT_SIZE {len(data)}LL" in eid,
           f"the lift writes gen/eboot_id.h with the size and SHA-256 of the EBOOT it lifted (eboot_check.h): {eid}")
+    (root / "work" / "argv.log").unlink()
+    kzbuild.cmd_lift(kzbuild.resolve(dict(env, KZ_LEAN_DRAIN="0"), root=str(root)), None)
+    ppu = [json.loads(line) for line in (root / "work" / "argv.log").read_text().splitlines()][2]
+    check("--lean-drain" not in ppu[1], f"KZ_LEAN_DRAIN=0 lifts with every drain: {ppu[1]}")
     (root / "work" / "argv.log").unlink()
     for d in ("flashmp3", "flashmp3_src"):   # an earlier version's lift of the firmware's MP3 decoder
         (root / "work" / "lift" / "spu" / d).mkdir(parents=True, exist_ok=True)

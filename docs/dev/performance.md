@@ -43,6 +43,7 @@ over a day (Level 7 141.8 in the morning, about 119 at night, the same binary): 
 | The lock line shared with the SPUs waits by reading, with a pause, instead of repeated exchanges (`SPU_LOCKLINE_XCHG=1` restores the old way) | patch 0108, `spu_coherency.c` | 129.9 to 131.0 fps (alternating A/B, Level 7) |
 | Inline memory stores only in the 80 functions that store the most (`tools/inline_hot_stores.py`, applied by the lift) | port | 131.5 to 136.8 fps (alternating A/B, Level 7); all 277 of the profile: the same (137.0 against 137.1) |
 | A converted-vertex cache: draws the game repeats unchanged (about 70 %) reuse their converted vertices in GPU memory (`PS3RECOMP_ENG_VCACHE=0` restores the old way) | patches 2062, 2063 (v0.19.0, after ps3recomp PR #718) | RSX thread 0.5 to 0.6 ms less per frame (13 to 15 %), the whole process 4 to 7 % less CPU on the Level 7 and Level 1 routes; fps the same, since the main thread is the limit (2026-11-10) |
+| The trampoline check (`DRAIN_TRAMPOLINE`) only after a direct call to a function that can return with one pending: 66,667 of 80,476 checks left out, 2.6 MB less code (`--lean-drain`; `KZ_LEAN_DRAIN=0` at lift time keeps them all) | patch 3049 | fps +2.2 % and +1.1 %, main thread -2.3 % and -2.0 % (Level 1 routes at 144 and 60 Hz); +0.7 % on the yard at 60 Hz, none measurable at 144 Hz (NITRO, 3 pairs each, 2026-12-20; "Lifter code generation" below) |
 | Cg uniform sets that repeat the parameter's last value are skipped: the vertex setters run natively, and a fragment set equal to its shadow writes nothing to the program's microcode (`native_ppu/cg_skip.cpp`, `cg_skip.h`; `KZ_CG_SKIP=0` restores) | port | 94.2 to 98.1 fps, main thread 8.79 to 8.44 ms a frame (Level 1 route, 5 pairs, 2026-12-18); Canyon Crossing with bots 125.6 to 133.4 fps (one pair) |
 
 On ps3recomp v0.18.0 every guest store is inline already (upstream #573/#574), so `inline_hot_stores.py` no longer
@@ -56,6 +57,10 @@ Each item was measured in alternating A/B on the same executable, unless noted, 
 - Inline memory stores in all the translated code, even with only the range and bitmap test: −3 % (6 MB more code
   costs more than the call). Tried twice. Only in the hot functions it gives +4 % (above).
 - `preserve_most` on the `vm_write*` functions: no gain.
+- Branches to another fragment as guaranteed tail calls (clang's `musttail`) instead of trampoline hand-offs, on
+  top of patch 3049 (542 sites; 679 more drain checks then go): -0.17 % [-1.6, +1.2 %] on `fase1-082`, +2.8 %
+  [-1.0, +6.6 %] on `fase1-082-60rb` with the runs on different outcomes (the two on the same one: 94.3 and 94.4 fps;
+  NITRO, 3 pairs each, 2026-12-20). Not kept.
 - Inline loads as `volatile` without the alignment branch: slower.
 - Conditional stores of `g_spu_coh_armed` (cache contention): no gain.
 - A direct table for indirect calls instead of the hash: no gain.
@@ -297,6 +302,43 @@ with more long frames and fewer draws on screen. The run itself does not say why
 desktop was not checked for other activity during the runs). Treat this map's number as a range of 100 to 114 fps until more pairs are taken.
 
 Not measured here: the `prof1` spot with 13 bots and Level 7.
+
+## Lifter code generation, 2026-12-20
+
+Plan item OT10: another ps3recomp port gained from live-register analysis, tail calls, inlining small functions and
+faster VMX. Here the lifted code had 80,476 trampoline checks (`DRAIN_TRAMPOLINE` after every call) and about 5,900
+small leaf functions (no call, 16 lines of C or fewer). Live registers are already the work of `ppu_regcache.py`
+(the compiler drops the dead reloads it leaves), and ThinLTO, which would inline the leaves, was -2 % (above), so the
+first try was the checks.
+
+A lifted function returns with `g_trampoline_fn` set only when its own body stores it (a branch to another fragment, a
+tail call, a fall-through chain): every call it makes is drained before it goes on. Of the 68,670 checks after a
+direct call, 66,667 follow a callee that never stores it, is lifted in the same run, reaches no syscall or HLE import
+and is not a `PPU_LIFT_NATIVE` override; patch 3049's `--lean-drain` leaves those out (the 11,795 after indirect
+calls stay). The program's code went from 86.29 to 83.63 MB.
+
+Checked: a build whose left-out checks abort when a trampoline is pending (local, not committed) replayed
+`fase1-082` (15,305 frames, all 53,365 events) and `patio9-082-60rb` (13,745 frames, 0 position differences) without
+one. Measured on NITRO (`tools/perf/ab.sh`, 3 alternating pairs per route, headless, cores 0-3, each pair holding both
+locks, AC, package below 75 C at each start; A = the same tree lifted with `KZ_LEAN_DRAIN=0`, binary `68533ad1aedf`,
+B = `0bcab6b6729b`; B - A with the 95 % interval, `ab_report.py --json`):
+
+| Route | fps | main thread ms/frame | all threads ms/frame |
+|---|---|---|---|
+| `fase1-082` (144 Hz) | 114.7, +2.18 % [+0.46, +3.90 %] | 8.14, -2.31 % [-4.2, -0.4 %] | -1.09 % [-2.7, +0.5 %] |
+| `fase1-082-60rb` | 93.5, +1.14 % [+0.21, +2.07 %] | 9.17, -1.97 % [-2.3, -1.6 %] | -0.69 % [-1.4, 0.0 %] |
+| `patio9-082-144rb` | 163.6, +0.37 % [-3.2, +3.9 %] | 5.38, -0.88 % [-4.9, +3.1 %] | 0.0 % [-2.0, +2.0 %] |
+| `patio9-082-60rb` | 134.0, +0.72 % [+0.07, +1.37 %] | 5.62, -2.24 % [-2.8, -1.7 %] | -1.58 % [-2.3, -0.9 %] |
+
+The visual check on `patio9-082-60rb` (`SHOTS=250`) passed all 45 judged frames of the three B runs. On that route
+every B run took the second random state's fork at route line 12431 and every A run at 13437, both leaving the
+route at frame 3557; the checking build's exact replay of the same route says it is timing, not a different
+behaviour. Tail calls on top gave nothing measurable ("What was tried and dropped").
+
+The full sweep with B (`tools/perf/sweep.py`, commit 88c4e21 clean, the same binary): 73 of 73 cells pass, 59.1 to
+60.1 fps (mean 59.97) and 59.1 to 60.1 ticks a second. Against the sweep of 2026-12-19 (v0.20.0, before this patch,
+59.8 to 60.1 fps) the only cells that moved by 0.5 fps or more are c3.3 and mp-DM-1 (60.0 to 59.1), inside the 59.0
+to 60.1 of the sweep of 2026-12-17; the logs have the same 36 `stat callback returned error` lines as both.
 
 ## What is left
 
