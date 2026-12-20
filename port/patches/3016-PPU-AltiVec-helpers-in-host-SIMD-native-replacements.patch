@@ -1,8 +1,8 @@
-From baa520ea5b4bcb352dd366a73bbcf4c30ca4c469 Mon Sep 17 00:00:00 2001
+From abd2c43e1e4a491d27cf1d5bd0850232a00366f8 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 20 Oct 2026 19:52:37 -0300
-Subject: [PATCH] PPU: AltiVec helpers in host SIMD; native replacements
- for lifted functions
+Subject: [PATCH] PPU: AltiVec helpers in host SIMD; native replacements for
+ lifted functions
 
 The VMX helpers assembled every lane byte by byte, and the lifter emitted
 vperm, lvlx and lvrx as 16-iteration byte loops, and the compiler
@@ -17,14 +17,13 @@ PPU_LIFT_NATIVE (comma-separated function names) makes the lifter emit those
 functions as <name>_lifted, the same switch the SPU lifter has: a port can
 then define <name> natively and fall back to, or verify against, the lifted
 body.
-
 ---
- runtime/ppu/ppu_vmx.h | 102 ++++++++++++++++++++++++++++++++++++++++++++++++++
- tools/ppu_lifter.py   |  30 ++++++++-------
+ runtime/ppu/ppu_vmx.h | 102 ++++++++++++++++++++++++++++++++++++++++++
+ tools/ppu_lifter.py   |  30 +++++++------
  2 files changed, 118 insertions(+), 14 deletions(-)
 
 diff --git a/runtime/ppu/ppu_vmx.h b/runtime/ppu/ppu_vmx.h
-index f164678812d940b9b73c4228153a7e59d6fddca7..f5fafc56a50956256481441c2dd91c814a7597e9 100644
+index c89245ac..7ebb8c58 100644
 --- a/runtime/ppu/ppu_vmx.h
 +++ b/runtime/ppu/ppu_vmx.h
 @@ -76,6 +76,27 @@ VMX_INL uint32_t vmx_vnan1(uint32_t r, uint32_t b) {
@@ -194,10 +193,10 @@ index f164678812d940b9b73c4228153a7e59d6fddca7..f5fafc56a50956256481441c2dd91c81
      for (int i = 0; i < 4; i++) { float f = vmx_f(vmx_w(b, i)) * vmx_pow2((int)(uimm & 31u)); int32_t v;
          if (f != f) v = 0;
 diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
-index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e6391ae86c9 100644
+index 0bfb1e9b..d55dc1fa 100644
 --- a/tools/ppu_lifter.py
 +++ b/tools/ppu_lifter.py
-@@ -898,6 +898,11 @@ def _crval_to_c(val: str, mask: int, decl_a: str, a_expr: str, b_expr: str) -> s
+@@ -903,6 +903,11 @@ def _crval_to_c(val: str, mask: int, decl_a: str, a_expr: str, b_expr: str) -> s
      return " || ".join(conds)
  
  
@@ -209,7 +208,7 @@ index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e63
  def _fuse_cr(body_lines: list[str]) -> list[str]:
      out = []
      i = 0
-@@ -3032,8 +3037,7 @@ class PPULifter:
+@@ -3045,8 +3050,7 @@ class PPULifter:
              return (f"{{ uint64_t ea = {_xea(ra,rb)}; "
                      f"uint32_t sh = (uint32_t)(ea & 0xF); "
                      f"uint8_t* m = vm_base + (uint32_t)(ea & ~0xFULL); "
@@ -219,7 +218,7 @@ index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e63
  
          if mn == "lvrx" or mn == "lvrxl":
              vd = int(ops[0][1:]) if ops[0].startswith("v") else _reg_idx(ops[0])
-@@ -3042,8 +3046,7 @@ class PPULifter:
+@@ -3055,8 +3059,7 @@ class PPULifter:
              return (f"{{ uint64_t ea = {_xea(ra,rb)}; "
                      f"uint32_t sh = (uint32_t)(ea & 0xF); "
                      f"uint8_t* m = vm_base + (uint32_t)(ea & ~0xFULL); "
@@ -229,7 +228,7 @@ index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e63
  
          if mn == "lvebx" or mn == "lvehx" or mn == "lvewx":
              vd = int(ops[0][1:]) if ops[0].startswith("v") else _reg_idx(ops[0])
-@@ -3089,15 +3092,7 @@ class PPULifter:
+@@ -3102,15 +3105,7 @@ class PPULifter:
              va = int(ops[1][1:])
              vb = int(ops[2][1:])
              vc = int(ops[3][1:])
@@ -246,9 +245,9 @@ index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e63
  
          # VMX splat (vspltw, vsplth, vspltb) — duplicate one element across vector
          if mn == "vspltw":
-@@ -4041,8 +4036,11 @@ class PPULifter:
-                     if self.prefix else HEADER_PREAMBLE)
-         lines = [preamble]
+@@ -4060,8 +4055,11 @@ class PPULifter:
+                          'void ppu_resv_open_note(ppu_context* ctx, uint32_t ea);\n'
+                          '#ifdef __cplusplus\n}\n#endif')
          # Forward declarations
 +        native = _native_overrides()
          for func in self.functions:
@@ -258,7 +257,7 @@ index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e63
          # Also declare any call targets that aren't defined
          defined = {f.start_addr for f in self.functions}
          for target in sorted((self.call_targets | self.branch_targets) - defined):
-@@ -4223,7 +4221,11 @@ class PPULifter:
+@@ -4242,7 +4240,11 @@ class PPULifter:
          for g in guards:
              lines += ["#ifdef __cplusplus", f'extern "C" int {g};', "#else",
                        f"extern int {g};", "#endif"]
@@ -272,5 +271,5 @@ index 5062d870a41c079f033fc71582bb078982d44895..d48687503858835ee3da17491ab97e63
          for bline in _fuse_cr(func.body_lines):
              lines.append(f"    {bline}" if not bline.endswith(":") else bline)
 -- 
-2.56.0
+2.43.0
 

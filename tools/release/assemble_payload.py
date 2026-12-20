@@ -78,8 +78,10 @@ TOOLKIT = "work/ps3recomp-patched"
 # ps3recomp files no download carries, each holding keys: extract_jobmods.py, which the port never runs (kzbuild.py
 # uses tools/extract_spu_modules.py), and the EDAT reader and SDATA decryptor, which the port no longer builds (patch
 # 4023; kzbuild.LEFT_OUT), with upstream's test of that reader (it includes edat.c). pack_source.py leaves the same
-# files out of the source archive.
-TOOLKIT_LEFT_OUT = ["extract_jobmods.py", "edat.c", "sdata_decrypt.h", "test_edat_guest_klicensee*"]
+# files out of the source archive. Also left out: upstream's test of its own tree guard (v0.20.0), whose example
+# Windows user path the scrub refuses; no player runs it.
+TOOLKIT_LEFT_OUT = ["extract_jobmods.py", "edat.c", "sdata_decrypt.h", "test_edat_guest_klicensee*",
+                    "test_check_public_tree.py"]
 CACHE = "work/toolchain-cache"
 # (source in the repository, path in the payload, kind, options)
 RULES = [

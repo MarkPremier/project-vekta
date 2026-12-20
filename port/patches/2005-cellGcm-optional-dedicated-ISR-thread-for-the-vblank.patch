@@ -1,4 +1,4 @@
-From 28088c0145d65a004d579de5c2936fc7c7fda78d Mon Sep 17 00:00:00 2001
+From 4436ef9b3c13edff745d681c92b88a815bed4a95 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 14 Oct 2026 04:20:08 -0300
 Subject: [PATCH] cellGcm: optional dedicated ISR thread for the
@@ -9,10 +9,10 @@ Subject: [PATCH] cellGcm: optional dedicated ISR thread for the
  1 file changed, 31 insertions(+)
 
 diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
-index 4ed970778a16e00dcb0ea9256bc6608227e78ec5..a7385605fbf702cf52d068d2ee3e869d38c7b86a 100644
+index 5ac852cd..a3bfbad8 100644
 --- a/libs/video/cellGcmSys.c
 +++ b/libs/video/cellGcmSys.c
-@@ -911,6 +911,31 @@ void* ppu_gcm_wait_pump(void (**pump)(void))
+@@ -979,6 +979,31 @@ void* ppu_gcm_wait_pump(void (**pump)(void))
      return (void*)s_gcm_pump_ev;
  }
  #endif
@@ -44,8 +44,8 @@ index 4ed970778a16e00dcb0ea9256bc6608227e78ec5..a7385605fbf702cf52d068d2ee3e869d
  
  /* GCM_HANDLER_THREAD=1: deliver the guest's vblank/flip/user handlers only on a
   * dedicated host thread, as the PS3 does on its GCM interrupt thread. Pumped at
-@@ -948,6 +973,12 @@ static void* gcm_intr_posix(void* a) { gcm_intr_main(a); return NULL; }
- #endif
+@@ -1010,6 +1035,12 @@ static void gcm_intr_main(void* unused)
+ }
  
  void ppu_gcm_pump(void)
 +{
@@ -58,5 +58,5 @@ index 4ed970778a16e00dcb0ea9256bc6608227e78ec5..a7385605fbf702cf52d068d2ee3e869d
      /* Every HLE call and timer sleep pumps, tens of thousands of times a
       * second, and almost always nothing is pending. Look before taking the
 -- 
-2.56.0
+2.43.0
 

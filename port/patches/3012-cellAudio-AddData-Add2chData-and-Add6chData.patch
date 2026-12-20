@@ -1,4 +1,4 @@
-From 106d21a0cdc73b50cc28fceffa3882e8cdd9532f Mon Sep 17 00:00:00 2001
+From 4e7bce7e00e7ca911c04382d9599dfb6e3c95947 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 20 Oct 2026 03:47:40 -0300
 Subject: [PATCH] cellAudio: AddData, Add2chData and Add6chData
@@ -8,17 +8,16 @@ them (Killzone HD's video player, for its cutscenes) played silence. Each call
 mixes into the block after the last one it filled, from the one playing next:
 a caller paced only roughly to the device lands two calls in one period now
 and then. The float volume makes them context handlers.
-
 ---
  libs/audio/cellAudio.c     | 77 ++++++++++++++++++++++++++++++++++++++
  runtime/ppu/ppu_sysprx.cpp |  3 ++
  2 files changed, 80 insertions(+)
 
 diff --git a/libs/audio/cellAudio.c b/libs/audio/cellAudio.c
-index 800d17d7..50a43613 100644
+index 5738c95a..02066bfb 100644
 --- a/libs/audio/cellAudio.c
 +++ b/libs/audio/cellAudio.c
-@@ -1188,3 +1188,80 @@ s32 cellAudioUnsetPersonalDevice(s32 iPersonalStream)
+@@ -1227,3 +1227,80 @@ s32 cellAudioUnsetPersonalDevice(s32 iPersonalStream)
      printf("[cellAudio] UnsetPersonalDevice(stream=%d) - stub\n", iPersonalStream);
      return CELL_OK;
  }
@@ -100,19 +99,19 @@ index 800d17d7..50a43613 100644
 +    ps3_hle_register_ctx(0x832DF17Eu, "cellAudioAdd6chData", hle_audio_add_6ch);
 +}
 diff --git a/runtime/ppu/ppu_sysprx.cpp b/runtime/ppu/ppu_sysprx.cpp
-index 89cf1631..64f4a122 100644
+index 8247dfc6..6ecfa4a0 100644
 --- a/runtime/ppu/ppu_sysprx.cpp
 +++ b/runtime/ppu/ppu_sysprx.cpp
-@@ -621,6 +621,7 @@ extern "C" void ps3_net_host_register(unsigned int (*guest_alloc)(unsigned int,
- extern "C" void np_score_register_ctx(void);   /* libs/network/sceNpScore.c */
+@@ -680,6 +680,7 @@ extern "C" void np_score_register_ctx(void);   /* libs/network/sceNpScore.c */
+ extern "C" void cellSpurs_register_ctx_handlers(void); /* libs/spurs/cellSpurs.c */
  extern "C" void cellSaveData_register_ctx_handlers(void); /* libs/system/cellSaveData.c */
  extern "C" void avconf_register_ctx(void);     /* libs/misc/cellAvconfExt.c */
 +extern "C" void cellAudio_register_ctx_handlers(void);    /* libs/audio/cellAudio.c */
  static uint32_t g_net_errno_ea = 0;
  static void hle_net_errno_loc(ppu_context* ctx)
  {
-@@ -957,6 +958,8 @@ extern "C" void ppu_sysprx_register(void)
-     cellSaveData_register_ctx_handlers();
+@@ -1018,6 +1019,8 @@ extern "C" void ppu_sysprx_register(void)
+     cellSpurs_register_ctx_handlers();
      /* cellVideoOutSetGamma's float argument is in f1. */
      avconf_register_ctx();
 +    /* cellAudioAddData/Add2chData/Add6chData take a float volume. */
@@ -121,5 +120,5 @@ index 89cf1631..64f4a122 100644
       * sys_net NID LBP imports so none fall to the unresolved-NID default. */
      ps3_hle_register_ctx(0x6005CDE1u, "_sys_net_errno_loc",     hle_net_errno_loc);
 -- 
-2.56.0
+2.43.0
 

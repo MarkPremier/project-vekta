@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ab071b74b2d8a727a1b4155f368ebca8c1f8d6df Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Fri, 11 Dec 2026 00:19:14 -0300
 Subject: [PATCH] EDAT reader: built without keys; an NPD file is given back
@@ -35,10 +35,10 @@ builds that file directly and passes; it tests code the port no longer links.
  create mode 100644 libs/filesystem/edat_keyless.c
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 46714f1..b7df40c 100644
+index 28665291..9e60b274 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -43,6 +43,9 @@ file(GLOB_RECURSE HLE_SOURCES
+@@ -69,6 +69,9 @@ file(GLOB_RECURSE HLE_SOURCES
  )
  # Exclude test harnesses (e.g. libs/video/tests/*): they define their own main().
  list(FILTER HLE_SOURCES EXCLUDE REGEX "/tests/")
@@ -46,11 +46,11 @@ index 46714f1..b7df40c 100644
 +# decryption: the host gives decrypted files).
 +list(FILTER HLE_SOURCES EXCLUDE REGEX "/libs/filesystem/edat\\.c$")
  
- # The Vulkan RSX backend is opt-in while it grows (stage V0: clear + present).
- # It loads libvulkan at run time, so building needs only the Vulkan headers --
+ # The AArch64 switch is two files that only make sense together: the assembly
+ # implements the ABI, the C file maps stacks and states onto it.
 diff --git a/libs/filesystem/edat_keyless.c b/libs/filesystem/edat_keyless.c
 new file mode 100644
-index 0000000..3f18ff8
+index 00000000..3f18ff8b
 --- /dev/null
 +++ b/libs/filesystem/edat_keyless.c
 @@ -0,0 +1,86 @@
@@ -141,13 +141,13 @@ index 0000000..3f18ff8
 +    return 0;
 +}
 diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
-index 37e3745..8661132 100644
+index 76fc1973..27e0566b 100644
 --- a/runtime/ppu/ppu_fs.cpp
 +++ b/runtime/ppu/ppu_fs.cpp
-@@ -18,7 +18,13 @@
- #include "../../libs/filesystem/edat.h"
- #include "ps3emu/nid.h"      /* ps3_compute_nid */
+@@ -22,7 +22,13 @@
+ #include "ps3emu/error_codes.h"
  #include "ps3emu/guest_call.h" /* ps3_invoke_guest: AIO completion is a guest OPD */
+ #include "ps3emu/fs_write_check.h"
 -#include "sdata_decrypt.h"   /* SDATA/EDAT (NPD) decryption for cellFsSdataOpen */
 +/* No SDATA/EDAT decryption in this runtime (sdata_decrypt.h is not used: it holds the format's keys). An NPD file
 + * opened by cellFsSdataOpen takes the "decrypt FAILED" path below; the host gives decrypted files instead. */
@@ -159,3 +159,6 @@ index 37e3745..8661132 100644
  #include <stdint.h>
  #include <stdio.h>
  #include <string.h>
+-- 
+2.43.0
+

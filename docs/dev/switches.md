@@ -204,9 +204,9 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3RECOMP_VK_SC_FAIL` | patch 2057 |  |
 | `PS3RECOMP_VK_TEX_SYNC` | patch 2118 | [measuring.md](measuring.md) |
 | `PS3RECOMP_VK_VALIDATION` | patch 2064, 2065 | [ROADMAP.md](../ROADMAP.md), [testing.md](testing.md), [tooling.md](tooling.md) |
-| `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [editions.md](editions.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
+| `PS3RECOMP_VK_WINDOW` | [main.cpp](../../port/kz1hd/main.cpp) | [AGENTS.md](../../AGENTS.md), [BUILDING.md](../BUILDING.md), [editions.md](editions.md), [port-journal.md](port-journal.md), [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md), [testing.md](testing.md), [tooling.md](tooling.md), [windows-build.md](windows-build.md) |
 | `PS3RECOMP_VK_WINDOW_THREAD` | patch 2090 |  |
-| `PS3RECOMP_WTRACK` | patch 3031 | [patch-numbers.md](patch-numbers.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
+| `PS3RECOMP_WTRACK` | patch 3031 | [patch-numbers.md](patch-numbers.md), [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md), [upstream-and-reference-ports.md](upstream-and-reference-ports.md) |
 | `PS3_EDAT_CACHE` | patch 4014 |  |
 | `PS3_GCM_MAX_QUEUED_FLIPS` | patch 2012 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [patch-numbers.md](patch-numbers.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [windows-build.md](windows-build.md) |
 | `PS3_HDD1_ROOT` | [main.cpp](../../port/kz1hd/main.cpp) |  |

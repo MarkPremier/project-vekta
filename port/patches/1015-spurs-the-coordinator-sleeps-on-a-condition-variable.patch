@@ -1,20 +1,19 @@
-From f5039deb24a8d87a671fafa7fa84b1dae9cefdd1 Mon Sep 17 00:00:00 2001
+From 70b87fedc717760df97b17e15361cd2dbd949249 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 27 Oct 2026 19:24:37 -0300
-Subject: [PATCH] spurs: the coordinator sleeps on a condition variable
- of its own
+Subject: [PATCH] spurs: the coordinator sleeps on a condition variable of its
+ own
 
 Kicks, API calls and freed slots woke every worker of the instance along with the coordinator: in KZ1 HD the main thread's ready-count stores were a broadcast to five threads each. Workers now wake only for work or stop. Level 7: 119.7 -> 126.9 fps (v0.14.0 base 130.5 in the same session).
-
 ---
- libs/spurs/cellSpurs.c | 17 ++++++++++-------
- 1 file changed, 10 insertions(+), 7 deletions(-)
+ libs/spurs/cellSpurs.c | 19 ++++++++++++-------
+ 1 file changed, 12 insertions(+), 7 deletions(-)
 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index b1d4a21a47392f00ca2a651fcf22fadb637e2e01..f7e89fb081d3aca917812b05d69fc128dfbc8ab6 100644
+index 4d0c079e..5f9f5176 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
-@@ -475,7 +475,10 @@ static struct SpursInst {
+@@ -484,7 +484,10 @@ static struct SpursInst {
      int kernel_live, stopping, starting;
      int kick;   /* an SPU committed the request line since the coordinator last looked */
      SRWLOCK lock;
@@ -26,7 +25,7 @@ index b1d4a21a47392f00ca2a651fcf22fadb637e2e01..f7e89fb081d3aca917812b05d69fc128
      HANDLE coordinator;
      struct SpursPmSlot slots[6];
      u8 active[SPURS_MAX_WID], idle[SPURS_MAX_WID];
-@@ -506,7 +509,7 @@ static void spurs_line_committed(uint32_t line)
+@@ -519,7 +522,7 @@ static void spurs_line_committed(uint32_t line)
          if (!ea || (ea & ~127u) != line || !__atomic_load_n(&si->kernel_live, __ATOMIC_ACQUIRE))
              continue;
          __atomic_store_n(&si->kick, 1, __ATOMIC_RELEASE);
@@ -35,7 +34,16 @@ index b1d4a21a47392f00ca2a651fcf22fadb637e2e01..f7e89fb081d3aca917812b05d69fc128
      }
  }
  static void spurs_commit_hook(uint32_t line)
-@@ -583,7 +586,7 @@ static s32 spurs_api_lock(u32 ea, struct SpursInst** out)
+@@ -549,7 +552,7 @@ static void spurs_request_line_written(void* opaque)
+     /* A pending kick has its wake already: the coordinator either sleeps with
+      * that wake on its way or checks the kick before it sleeps again. */
+     if (!__atomic_exchange_n(&si->kick, 1, __ATOMIC_ACQ_REL))
+-        WakeAllConditionVariable(&si->wake);
++        WakeAllConditionVariable(&si->kwake);
+ }
+ static void spurs_request_watch(struct SpursInst* si, int on)
+ {
+@@ -634,7 +637,7 @@ static s32 spurs_api_lock(u32 ea, struct SpursInst** out)
  static void spurs_api_unlock(struct SpursInst* si)
  {
      ReleaseSRWLockExclusive(&s_workload_registry_lock);
@@ -44,16 +52,24 @@ index b1d4a21a47392f00ca2a651fcf22fadb637e2e01..f7e89fb081d3aca917812b05d69fc128
      ReleaseSRWLockExclusive(&si->lock);
  }
  
-@@ -2064,7 +2067,7 @@ static DWORD WINAPI spurs_pm_worker(LPVOID p)
+@@ -2184,6 +2187,7 @@ static void spurs_wake_all(struct SpursInst* si)
+ {
+     WakeAllConditionVariable(&si->wake);
+     for (u32 sn = 0; sn < si->nspus && sn < 6u; sn++) WakeAllConditionVariable(&si->slots[sn].wake);
++    WakeAllConditionVariable(&si->kwake);
+ }
+ 
+ static DWORD WINAPI spurs_pm_worker(LPVOID p)
+@@ -2221,7 +2225,7 @@ static DWORD WINAPI spurs_pm_worker(LPVOID p)
          if (polls) si->idle[wid] = 0;
          else if (si->idle[wid] < spurs_idle_max()) si->idle[wid]++;
          slot->busy = 0;
--        WakeAllConditionVariable(&si->wake);
-+        WakeAllConditionVariable(&si->kwake);
+-        WakeAllConditionVariable(&si->wake);   /* the coordinator: contention changed */
++        WakeAllConditionVariable(&si->kwake);   /* the coordinator: contention changed */
      }
      ReleaseSRWLockExclusive(&si->lock);
      ps3_tprof_thread_exit();
-@@ -2131,7 +2134,7 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
+@@ -2289,7 +2293,7 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
              AcquireSRWLockExclusive(&si->lock);
              (void)__atomic_exchange_n(&si->kick, 0, __ATOMIC_ACQ_REL);
          } else {
@@ -62,24 +78,16 @@ index b1d4a21a47392f00ca2a651fcf22fadb637e2e01..f7e89fb081d3aca917812b05d69fc128
              /* This full pass reads the line after any commit that woke it. */
              (void)__atomic_exchange_n(&si->kick, 0, __ATOMIC_ACQ_REL);
          }
-@@ -2229,7 +2232,7 @@ static s32 spurs_scheduler_start(struct SpursInst* si)
-     return CELL_OK;
- failed:
-     AcquireSRWLockExclusive(&si->lock);
--    si->stopping = 1; WakeAllConditionVariable(&si->wake);
-+    si->stopping = 1; WakeAllConditionVariable(&si->wake); WakeAllConditionVariable(&si->kwake);
+@@ -4020,7 +4024,8 @@ s32 cellSpursWaitForWorkloadShutdown(u64 spurs_ea, u32 wid)
+     while (si->active[wid]) {
+         const DWORD elapsed = GetTickCount() - t0;
+         if (elapsed >= timeout_ms) { rc = CELL_SPURS_POLICY_MODULE_ERROR_BUSY; break; }
+-        SleepConditionVariableSRW(&si->wake, &si->lock, timeout_ms - elapsed, 0);
++        /* A freed slot wakes the coordinator's variable (kwake), not the workers'. */
++        SleepConditionVariableSRW(&si->kwake, &si->lock, timeout_ms - elapsed, 0);
+     }
      ReleaseSRWLockExclusive(&si->lock);
-     for (u32 sn = 0; sn < si->nspus; sn++) {
-         HANDLE h = si->slots[sn].thread;
-@@ -2248,7 +2251,7 @@ static s32 spurs_scheduler_stop(struct SpursInst* si, u32 ea)
-     if (si->stopping || si->starting) { ReleaseSRWLockExclusive(&si->lock); return CELL_SPURS_CORE_ERROR_BUSY; }
-     for (u32 wid = 0; wid < SPURS_MAX_WID; wid++)
-         if (si->active[wid]) { ReleaseSRWLockExclusive(&si->lock); return CELL_SPURS_CORE_ERROR_BUSY; }
--    si->stopping = 1; WakeAllConditionVariable(&si->wake);
-+    si->stopping = 1; WakeAllConditionVariable(&si->wake); WakeAllConditionVariable(&si->kwake);
-     ReleaseSRWLockExclusive(&si->lock);
-     if (si->coordinator) { WaitForSingleObject(si->coordinator, INFINITE); CloseHandle(si->coordinator); si->coordinator = NULL; }
-     for (u32 sn = 0; sn < si->nspus; sn++) {
+     return rc;
 -- 
-2.56.0
+2.43.0
 

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 09d651eee3ac88531ea89f6d47c10930a5c80c1b Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Thu, 26 Nov 2026 01:25:52 -0300
 Subject: [PATCH] sceNpTrophy: a host API (notices, queries, icons), the
@@ -44,7 +44,7 @@ icon bytes; and in the game (Killzone HD, see the commit).
  2 files changed, 276 insertions(+), 8 deletions(-)
 
 diff --git a/libs/network/sceNpTrophy.c b/libs/network/sceNpTrophy.c
-index 0278076..c38ea60 100644
+index 36e10900..0beb8ade 100644
 --- a/libs/network/sceNpTrophy.c
 +++ b/libs/network/sceNpTrophy.c
 @@ -6,6 +6,12 @@
@@ -85,7 +85,7 @@ index 0278076..c38ea60 100644
  #endif
  
  /* ---------------------------------------------------------------------------
-@@ -59,8 +74,10 @@ typedef struct {
+@@ -62,8 +77,10 @@ typedef struct {
      u8   grade;                /* SCE_NP_TROPHY_GRADE_*, 0 = unknown */
      u8   hidden;
      s16  pid;                  /* the platinum it counts towards, -1 none */
@@ -97,7 +97,7 @@ index 0278076..c38ea60 100644
  } TrophyInfo;
  
  /* Per-context data */
-@@ -72,6 +89,8 @@ typedef struct {
+@@ -75,6 +92,8 @@ typedef struct {
      u64                      unlock_time[SCE_NP_TROPHY_MAX_NUM_TROPHIES];
      u32                      total_trophies;
      int                      have_trp;   /* info[] below came from the TRP */
@@ -106,7 +106,7 @@ index 0278076..c38ea60 100644
      TrophyInfo               info[SCE_NP_TROPHY_MAX_NUM_TROPHIES];
  } TrophyContext;
  
-@@ -125,10 +144,15 @@ static void trophy_save(TrophyContext* ctx)
+@@ -128,10 +147,15 @@ static void trophy_save(TrophyContext* ctx)
      trophy_ensure_dir();
      trophy_get_filepath(&ctx->commId, filepath, sizeof(filepath));
  
@@ -124,7 +124,7 @@ index 0278076..c38ea60 100644
          return;
      }
  
-@@ -147,7 +171,22 @@ static void trophy_save(TrophyContext* ctx)
+@@ -150,7 +174,22 @@ static void trophy_save(TrophyContext* ctx)
          }
      }
      fprintf(fp, "\n  ]\n}\n");
@@ -148,7 +148,7 @@ index 0278076..c38ea60 100644
  }
  
  static void trophy_load(TrophyContext* ctx)
-@@ -253,6 +292,28 @@ static void trp_text(const char* from, const char* limit, const char* el, char*
+@@ -270,6 +309,28 @@ static void trp_text(const char* from, const char* limit, const char* el, char*
      memcpy(out, a, len); out[len] = 0;
  }
  
@@ -177,7 +177,7 @@ index 0278076..c38ea60 100644
  static void trophy_load_trp(TrophyContext* ctx)
  {
      char path[1024] = "";
-@@ -270,6 +331,13 @@ static void trophy_load_trp(TrophyContext* ctx)
+@@ -287,6 +348,13 @@ static void trophy_load_trp(TrophyContext* ctx)
      fclose(f);
      char* conf = trp_entry(d, (size_t)n, "TROPCONF.SFM");
      char* text = trp_entry(d, (size_t)n, "TROP.SFM");
@@ -191,7 +191,7 @@ index 0278076..c38ea60 100644
      free(d);
      if (!conf) { free(text); printf("[sceNpTrophy] %s: no TROPCONF.SFM\n", path); return; }
      u32 count = 0;
-@@ -297,13 +365,24 @@ static void trophy_load_trp(TrophyContext* ctx)
+@@ -314,13 +382,24 @@ static void trophy_load_trp(TrophyContext* ctx)
              trp_text(t, next, "detail", ctx->info[id].detail, sizeof ctx->info[id].detail);
          }
      }
@@ -217,7 +217,7 @@ index 0278076..c38ea60 100644
  }
  
  static const char* trophy_grade_name(u8 g)
-@@ -343,6 +422,119 @@ static u32 trophy_count_unlocked(TrophyContext* ctx)
+@@ -360,6 +439,119 @@ static u32 trophy_count_unlocked(TrophyContext* ctx)
      return count;
  }
  
@@ -337,7 +337,7 @@ index 0278076..c38ea60 100644
  /* ---------------------------------------------------------------------------
   * API implementations
   * -----------------------------------------------------------------------*/
-@@ -379,6 +571,7 @@ s32 sceNpTrophyTerm(void)
+@@ -396,6 +588,7 @@ s32 sceNpTrophyTerm(void)
      if (!s_trophy_initialized)
          return SCE_NP_TROPHY_ERROR_NOT_INITIALIZED;
  
@@ -345,7 +345,7 @@ index 0278076..c38ea60 100644
      /* Save all registered contexts */
      for (int i = 1; i <= SCE_NP_TROPHY_MAX_CONTEXTS; i++) {
          if (s_contexts[i].in_use && s_contexts[i].registered)
-@@ -388,6 +581,7 @@ s32 sceNpTrophyTerm(void)
+@@ -405,6 +598,7 @@ s32 sceNpTrophyTerm(void)
      memset(s_contexts, 0, sizeof(s_contexts));
      memset(s_handles, 0, sizeof(s_handles));
      s_trophy_initialized = 0;
@@ -353,7 +353,7 @@ index 0278076..c38ea60 100644
      return CELL_OK;
  }
  
-@@ -407,12 +601,15 @@ s32 sceNpTrophyCreateContext(SceNpTrophyContext* context,
+@@ -424,12 +618,15 @@ s32 sceNpTrophyCreateContext(SceNpTrophyContext* context,
  
      for (s32 i = 1; i <= SCE_NP_TROPHY_MAX_CONTEXTS; i++) {
          if (!s_contexts[i].in_use) {
@@ -370,7 +370,7 @@ index 0278076..c38ea60 100644
              vm_write32(GUEST_EA(context), (u32)i);
              printf("[sceNpTrophy] CreateContext(commId=\"%s\") -> ctx=%d\n",
                     commId_h->data, i);
-@@ -432,10 +629,12 @@ s32 sceNpTrophyDestroyContext(SceNpTrophyContext context)
+@@ -449,10 +646,12 @@ s32 sceNpTrophyDestroyContext(SceNpTrophyContext context)
          !s_contexts[context].in_use)
          return SCE_NP_TROPHY_ERROR_INVALID_CONTEXT;
  
@@ -383,18 +383,22 @@ index 0278076..c38ea60 100644
      printf("[sceNpTrophy] DestroyContext(ctx=%d)\n", context);
      return CELL_OK;
  }
-@@ -500,8 +699,10 @@ s32 sceNpTrophyRegisterContext(SceNpTrophyContext context,
+@@ -517,12 +716,14 @@ s32 sceNpTrophyRegisterContext(SceNpTrophyContext context,
      if (!g_ps3_guest_caller) return SCE_NP_TROPHY_ERROR_UNKNOWN;
  
      /* Load any previously saved trophy data */
 +    STORE_LOCK();
      trophy_load(&s_contexts[context]);
      s_contexts[context].registered = 1;
+     /* Registration installs the set; record it so the next boot's
+      * sceNpTrophyGetRequiredDiskSpace reports nothing left to install. */
+     if (!trophy_installed(&s_contexts[context]))
+         trophy_save(&s_contexts[context]);
 +    STORE_UNLOCK();
  
      printf("[sceNpTrophy] RegisterContext(ctx=%d, handle=%d, statusCb=0x%08X, "
             "arg=0x%08X) -> loaded saved data\n", context, handle, statusCb, arg);
-@@ -666,11 +867,25 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
+@@ -692,11 +893,25 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
          return SCE_NP_TROPHY_ERROR_INVALID_ARGUMENT;
  
      TrophyContext* ctx = &s_contexts[context];
@@ -422,7 +426,7 @@ index 0278076..c38ea60 100644
  
      ctx->unlocked[trophyId] = 1;
      ctx->unlock_time[trophyId] = (u64)time(NULL);
-@@ -692,6 +907,13 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
+@@ -718,6 +933,13 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
          }
      }
      trophy_save(ctx);
@@ -436,7 +440,7 @@ index 0278076..c38ea60 100644
      if (platinumId)
          vm_write32((u32)(uintptr_t)platinumId, (u32)plat);
  
-@@ -722,6 +944,7 @@ s32 sceNpTrophyGetTrophyUnlockState(SceNpTrophyContext context,
+@@ -748,6 +970,7 @@ s32 sceNpTrophyGetTrophyUnlockState(SceNpTrophyContext context,
      for (u32 o = 0; o < sizeof(SceNpTrophyFlagArray); o += 4)
          vm_write32(flags_ea + o, 0);
  
@@ -444,7 +448,7 @@ index 0278076..c38ea60 100644
      for (u32 i = 0; i < s_contexts[context].total_trophies; i++) {
          if (s_contexts[context].unlocked[i])
              {
-@@ -729,6 +952,7 @@ s32 sceNpTrophyGetTrophyUnlockState(SceNpTrophyContext context,
+@@ -755,6 +978,7 @@ s32 sceNpTrophyGetTrophyUnlockState(SceNpTrophyContext context,
              vm_write32(word_ea, vm_read32(word_ea) | (1u << (i % 32)));
          }
      }
@@ -453,7 +457,7 @@ index 0278076..c38ea60 100644
      vm_write32((u32)(uintptr_t)count, (u32)s_contexts[context].total_trophies);
      return CELL_OK;
 diff --git a/libs/network/sceNpTrophy.h b/libs/network/sceNpTrophy.h
-index 48faefd..587000c 100644
+index 48faefdc..587000c7 100644
 --- a/libs/network/sceNpTrophy.h
 +++ b/libs/network/sceNpTrophy.h
 @@ -10,6 +10,7 @@
@@ -514,3 +518,6 @@ index 48faefd..587000c 100644
  #ifdef __cplusplus
  }
  #endif
+-- 
+2.43.0
+

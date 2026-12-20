@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 5f7e893d0aa0fbbbca78e0284e5b5be3abf70841 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 11 Nov 2026 00:22:13 -0300
 Subject: [PATCH] draw engine: a converted-vertex cache; a repeated draw is not
@@ -32,23 +32,27 @@ switch and a backend without the hooks stage as before; the verify mode
 passes an equal copy and catches a corrupted one), both run by
 tools/test_rsx_vertex_cache.py.
 ---
- CMakeLists.txt                              |   8 +
- libs/video/rsx_draw_engine.c                | 356 ++++++++++++++++++-
- libs/video/rsx_draw_engine.h                |  21 ++
- libs/video/rsx_vertex_compact.c             | 507 ++++++++++++++++++++++++++++
- libs/video/rsx_vertex_compact.h             |  89 +++++
- libs/video/tests/test_engine_vertex_cache.c | 305 +++++++++++++++++
- libs/video/tests/test_vertex_cache.c        | 243 +++++++++++++
+ CMakeLists.txt                              |   7 +
+ libs/video/rsx_draw_engine.c                | 356 +++++++++++++-
+ libs/video/rsx_draw_engine.h                |  21 +
+ libs/video/rsx_vertex_compact.c             | 507 ++++++++++++++++++++
+ libs/video/rsx_vertex_compact.h             |  89 ++++
+ libs/video/tests/test_engine_vertex_cache.c | 305 ++++++++++++
+ libs/video/tests/test_vertex_cache.c        | 243 ++++++++++
  tools/test_rsx_vertex_cache.py              |  30 ++
- 8 files changed, 1547 insertions(+), 12 deletions(-)
+ 8 files changed, 1546 insertions(+), 12 deletions(-)
+ create mode 100644 libs/video/tests/test_engine_vertex_cache.c
+ create mode 100644 libs/video/tests/test_vertex_cache.c
+ create mode 100644 tools/test_rsx_vertex_cache.py
+
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index def5e22..46714f1 100644
+index e6e10222..28665291 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -601,6 +601,14 @@ if(PS3RECOMP_BUILD_TESTS)
-     target_include_directories(test_vertex_current_color PRIVATE include libs/video)
-     add_test(NAME vertex_current_color COMMAND test_vertex_current_color)
- 
+@@ -720,6 +720,13 @@ if(PS3RECOMP_BUILD_TESTS)
+         target_link_libraries(test_gcm_report_clock PRIVATE m)
+     endif()
+     add_test(NAME gcm_report_clock COMMAND test_gcm_report_clock)
 +    # The converted-vertex cache's bookkeeping, without a GPU.
 +    add_executable(test_vertex_cache
 +        libs/video/tests/test_vertex_cache.c
@@ -56,15 +60,14 @@ index def5e22..46714f1 100644
 +        libs/video/rsx_dispatch.c)
 +    target_include_directories(test_vertex_cache PRIVATE include libs/video)
 +    add_test(NAME vertex_cache COMMAND test_vertex_cache)
-+
+ 
  
      find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
-     if(Python3_Interpreter_FOUND)
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index a9e9e16..ddc2181 100644
+index bff048fb..073d66ba 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
-@@ -230,6 +230,14 @@ static struct {
+@@ -251,6 +251,14 @@ static struct {
      u32 index_cap;
  
      rsx_fp_constant_block fp_constants;
@@ -79,8 +82,8 @@ index a9e9e16..ddc2181 100644
  } g;
  
  /* The decompilers' HLSL. The VP decompiler builds bodies up to 192 KB. */
-@@ -3674,6 +3682,231 @@ static void eng_log_rect_clear(const char* what, const u32 rc[4], u32 w, u32 h)
-                 what, rc[0], rc[1], rc[2], rc[3], w, h);
+@@ -4013,6 +4021,231 @@ static void eng_point_row(float row[RSX_VP_POINT_SIZE_ROW_FLOATS])
+     row[3] = 0.0f;
  }
  
 +/* ---- converted-vertex cache ------------------------------------------------
@@ -310,8 +313,8 @@ index a9e9e16..ddc2181 100644
 +
  static void sink_end(void* user, const rsx_dispatch* r)
  {
-     (void)user; (void)r;
-@@ -3704,17 +3937,66 @@ static void sink_end(void* user, const rsx_dispatch* r)
+ #ifdef RSX_DRAW_ENGINE_TEXTURE_DECODE_TEST
+@@ -4067,17 +4300,66 @@ static void sink_end(void* user, const rsx_dispatch* r)
  
      rsx_vertex_layout_plan layout;
      eng_vertex_layout(&layout);
@@ -387,7 +390,7 @@ index a9e9e16..ddc2181 100644
      }
      if (!n_draw) return;
  
-@@ -3772,7 +4054,7 @@ static void sink_end(void* user, const rsx_dispatch* r)
+@@ -4128,7 +4410,7 @@ static void sink_end(void* user, const rsx_dispatch* r)
      const u32 vtex_mask = sink_bind_vertex_textures(eng_vtex_mask(), vtextures,
                                                      vsamplers);
  
@@ -396,7 +399,7 @@ index a9e9e16..ddc2181 100644
          if (!dc_reserve_indices(n_draw)) return;
          rsx_draw_engine_write_topology_indices(
              prim, dc.n_source_refs, dc.cuts, dc.n_cuts,
-@@ -3931,8 +4213,39 @@ static void sink_end(void* user, const rsx_dispatch* r)
+@@ -4309,8 +4591,39 @@ static void sink_end(void* user, const rsx_dispatch* r)
          u32 k[4] = { pipeline, n_draw, (u32)topology, layout.count ? layout.attrs[0] : 0u };
          g.be->set_draw_key(g.be->user, eng_fnv1a(k, sizeof k, 1469598103934665603ull));
      }
@@ -438,15 +441,15 @@ index a9e9e16..ddc2181 100644
      /* Counted only when the draw ran the guest's OWN programs, which is what
       * the test hook means: a draw through the built-in pair is a draw, not
       * evidence that the decompile-translate-compile path worked. */
-@@ -4097,6 +4410,7 @@ static void eng_present(u32 buffer_id)
-     g.last_present_surface = target;
-     g.be->present(g.be->user, g.surfaces[target].handle);
-     g.frames++;
+@@ -4494,6 +4807,7 @@ static void eng_present(u32 buffer_id)
+     g.pass_serial++;    /* a frame ends every pass: no copy is shared into the next */
+     s_dbz_pass_key = 0;   /* a present ends the pass (eng_dbz_pass_note) */
+     eng_frame_hooks();
 +    eng_vc_stats_tick();
      g.last_guest_draws = g.guest_draws;
      g.guest_draws = 0;
  }
-@@ -4154,6 +4468,22 @@ int rsx_draw_engine_init(u32 width, u32 height)
+@@ -4577,6 +4891,22 @@ int rsx_draw_engine_init(u32 width, u32 height)
          free(g.vp_cb); g.vp_cb = NULL;
          return -1;
      }
@@ -469,7 +472,7 @@ index a9e9e16..ddc2181 100644
      rsx_dispatch_sink sink;
      memset(&sink, 0, sizeof sink);
      sink.clear            = sink_clear;
-@@ -4191,6 +4521,8 @@ void rsx_draw_engine_shutdown(void)
+@@ -4617,6 +4947,8 @@ void rsx_draw_engine_shutdown(void)
          if (g.zdepths[i].dbz_copy) g.be->texture_release(g.be->user, g.zdepths[i].dbz_copy);
          if (g.zdepths[i].handle) g.be->depth_target_release(g.be->user, g.zdepths[i].handle);
      }
@@ -479,12 +482,12 @@ index a9e9e16..ddc2181 100644
  
      rsx_draw_engine_set_guest_memory(NULL, NULL);
 diff --git a/libs/video/rsx_draw_engine.h b/libs/video/rsx_draw_engine.h
-index bbad090..b7c9e59 100644
+index de84a108..b64f6422 100644
 --- a/libs/video/rsx_draw_engine.h
 +++ b/libs/video/rsx_draw_engine.h
-@@ -125,6 +125,13 @@ typedef struct rsx_be_render_state {
-  * where the boundary is rather than assuming a number. */
+@@ -130,6 +130,13 @@ typedef struct rsx_be_render_state {
  #define RSX_DRAW_ENGINE_TEXTURE_CACHE 1024
+ #endif
  
 +/* GPU memory the converted-vertex cache may hold, in MB, when the backend
 + * offers one (rsx_draw_backend.vcache_chunk_create). The Haven firefight in
@@ -496,7 +499,7 @@ index bbad090..b7c9e59 100644
  /* ---- the backend interface ---------------------------------------------- */
  
  #define RSX_BE_HAS_COLOR_SNAPSHOT 1
-@@ -315,6 +322,20 @@ typedef struct rsx_draw_backend {
+@@ -337,6 +344,20 @@ typedef struct rsx_draw_backend {
       * frame before by key and order (temporal upscaling: per-object motion). */
      void (*set_draw_key)(void* user, u64 key);
  
@@ -518,7 +521,7 @@ index bbad090..b7c9e59 100644
  
  /* ---- the engine --------------------------------------------------------- */
 diff --git a/libs/video/rsx_vertex_compact.c b/libs/video/rsx_vertex_compact.c
-index 62f59c3..cd799e5 100644
+index 62f59c37..cd799e59 100644
 --- a/libs/video/rsx_vertex_compact.c
 +++ b/libs/video/rsx_vertex_compact.c
 @@ -675,3 +675,510 @@ int rsx_vertex_topology_plan(
@@ -1033,7 +1036,7 @@ index 62f59c3..cd799e5 100644
 +    *out = c->stats;
 +}
 diff --git a/libs/video/rsx_vertex_compact.h b/libs/video/rsx_vertex_compact.h
-index ce06281..b6cab30 100644
+index ce062811..b6cab307 100644
 --- a/libs/video/rsx_vertex_compact.h
 +++ b/libs/video/rsx_vertex_compact.h
 @@ -162,6 +162,95 @@ int rsx_vertex_topology_plan(
@@ -1134,7 +1137,7 @@ index ce06281..b6cab30 100644
  #endif
 diff --git a/libs/video/tests/test_engine_vertex_cache.c b/libs/video/tests/test_engine_vertex_cache.c
 new file mode 100644
-index 0000000..7ab4ed7
+index 00000000..7ab4ed7a
 --- /dev/null
 +++ b/libs/video/tests/test_engine_vertex_cache.c
 @@ -0,0 +1,305 @@
@@ -1445,7 +1448,7 @@ index 0000000..7ab4ed7
 +}
 diff --git a/libs/video/tests/test_vertex_cache.c b/libs/video/tests/test_vertex_cache.c
 new file mode 100644
-index 0000000..c5253f4
+index 00000000..c5253f40
 --- /dev/null
 +++ b/libs/video/tests/test_vertex_cache.c
 @@ -0,0 +1,243 @@
@@ -1694,7 +1697,7 @@ index 0000000..c5253f4
 +}
 diff --git a/tools/test_rsx_vertex_cache.py b/tools/test_rsx_vertex_cache.py
 new file mode 100644
-index 0000000..50635a6
+index 00000000..50635a69
 --- /dev/null
 +++ b/tools/test_rsx_vertex_cache.py
 @@ -0,0 +1,30 @@
@@ -1728,3 +1731,6 @@ index 0000000..50635a6
 +
 +if __name__ == "__main__":
 +    main()
+-- 
+2.43.0
+

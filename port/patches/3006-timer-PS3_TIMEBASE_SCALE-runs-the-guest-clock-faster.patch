@@ -1,18 +1,18 @@
-From 1ed26488bece1b813fb17d574666c4724276d3f3 Mon Sep 17 00:00:00 2001
+From 7dbd40c6e4a4ff274af93de25121709a3e32064f Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Thu, 15 Oct 2026 21:25:59 -0300
-Subject: [PATCH] timer: PS3_TIMEBASE_SCALE runs the guest clock faster,
- for benchmarks
+Subject: [PATCH] timer: PS3_TIMEBASE_SCALE runs the guest clock faster, for
+ benchmarks
 
 ---
  runtime/syscalls/sys_timer.c | 11 +++++++++++
  1 file changed, 11 insertions(+)
 
 diff --git a/runtime/syscalls/sys_timer.c b/runtime/syscalls/sys_timer.c
-index a72d6c4d..c604c1c1 100644
+index eeacee48..eac10bd1 100644
 --- a/runtime/syscalls/sys_timer.c
 +++ b/runtime/syscalls/sys_timer.c
-@@ -65,7 +65,18 @@ int lv2_deadline_passed(int64_t deadline)
+@@ -68,7 +68,18 @@ int lv2_deadline_passed(int64_t deadline)
   * polled. Overflow-safe split multiply (rem < qpf, so
   * rem * 79.8e6 < ~8e14 << 2^63).
   * -----------------------------------------------------------------------*/
@@ -30,7 +30,7 @@ index a72d6c4d..c604c1c1 100644
 +static uint64_t ppu_timebase_raw(void)
  {
  #ifdef _WIN32
-     static LONGLONG t0 = 0;
+     /* Counted from HOST boot, as the PS3 timebase counts from console boot
 -- 
-2.56.0
+2.43.0
 

@@ -1,8 +1,8 @@
-From e0ca0fff4dbd4c2c4c2926548f942ef2428879fe Mon Sep 17 00:00:00 2001
+From 4b4d220efbe4eccabb6663a051418b2dd9179140 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 4 Nov 2026 03:03:31 -0300
-Subject: [PATCH] trace: PS3_TRACE spans as Tracy zones; spans for the
- present, SPURS workloads and lwmutex contention; thread names on Linux
+Subject: [PATCH] trace: PS3_TRACE spans as Tracy zones; spans for the present,
+ SPURS workloads and lwmutex contention; thread names on Linux
 
 A port that builds Tracy's client in defines PS3RECOMP_TRACY for the
 runtime: PS3_TRACE_BEGIN/END then also open and close a Tracy zone,
@@ -18,17 +18,16 @@ always closes).
 ps3_thread_name names threads on Linux too (prctl PR_SET_NAME, 15
 characters), so per-thread CPU tables and profilers tell them apart. The
 process's first thread keeps its name: pgrep/pkill -x match it.
-
 ---
  include/ps3emu/thread_name.h    | 27 +++++++++++++++++++++++----
  libs/spurs/cellSpurs.c          |  6 ++++--
  libs/video/rsx_vulkan_backend.c | 10 +++++++++-
- runtime/ppu/ppu_sysprx.cpp      |  8 ++++++--
+ runtime/ppu/ppu_sysprx.cpp      | 14 ++++++++++----
  runtime/ps3_trace.h             | 14 ++++++++++++++
- 5 files changed, 56 insertions(+), 9 deletions(-)
+ 5 files changed, 60 insertions(+), 11 deletions(-)
 
 diff --git a/include/ps3emu/thread_name.h b/include/ps3emu/thread_name.h
-index da9c59280ab4560a109dc73f44e7358c6fe29a37..99a8d80cce3e0601ad37785c6a4e1551bf77b152 100644
+index da9c5928..99a8d80c 100644
 --- a/include/ps3emu/thread_name.h
 +++ b/include/ps3emu/thread_name.h
 @@ -3,10 +3,13 @@
@@ -73,11 +72,11 @@ index da9c59280ab4560a109dc73f44e7358c6fe29a37..99a8d80cce3e0601ad37785c6a4e1551
  static inline void ps3_thread_name(const char* fmt, ...) { (void)fmt; }
  #endif
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index d89e55f527deed51dbb1825914a154925f0d04b3..d96e37c922cbd1845988d5eee60f4528c1051f92 100644
+index f418f356..7c1f00f7 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
-@@ -2063,8 +2063,10 @@ static DWORD WINAPI spurs_pm_worker(LPVOID p)
-         if (si->stopping && !slot->busy) break;
+@@ -2220,8 +2220,10 @@ static DWORD WINAPI spurs_pm_worker(LPVOID p)
+         t_spurs_scheduler_write = 0;   /* the module's own writes are requests */
          ReleaseSRWLockExclusive(&si->lock);
          g_spurs_cur_wid = (int)slot->wid;   /* for a port's sampling profiler */
 -        spu_run_policy_module(slot->fn, slot->image_id, slot->pm, slot->pm_size,
@@ -90,7 +89,7 @@ index d89e55f527deed51dbb1825914a154925f0d04b3..d96e37c922cbd1845988d5eee60f4528
          extern SPU_THREAD_LOCAL volatile unsigned g_spurs_pm_polls;
          unsigned polls = g_spurs_pm_polls;
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index fc47be021eeaf1f3a353f89313f26bb58fb9d9aa..fff0c3554c3365c2828a42a3123b0939ce3b8d4e 100644
+index fc47be02..fff0c355 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -2422,7 +2422,7 @@ static void vk_fsr_record(u32 sw, u32 sh)
@@ -118,10 +117,10 @@ index fc47be021eeaf1f3a353f89313f26bb58fb9d9aa..fff0c3554c3365c2828a42a3123b0939
  static void vk_dump_ppm(const unsigned char* rgba)
  {
 diff --git a/runtime/ppu/ppu_sysprx.cpp b/runtime/ppu/ppu_sysprx.cpp
-index c729d7f27a24c5927354ee9092b2dbaaa6bf11dc..50fccd5fef92f7b47379635271d8be57d6eecead 100644
+index cf252195..d209f466 100644
 --- a/runtime/ppu/ppu_sysprx.cpp
 +++ b/runtime/ppu/ppu_sysprx.cpp
-@@ -236,18 +236,22 @@ static int lwm_try(struct LwmSlot* sl)
+@@ -248,6 +248,9 @@ static int lwm_try(struct LwmSlot* sl)
  static int lwm_acquire(struct LwmSlot* sl, uint64_t timeout_us)
  {
      if (lwm_try(sl)) return 1;
@@ -129,25 +128,48 @@ index c729d7f27a24c5927354ee9092b2dbaaa6bf11dc..50fccd5fef92f7b47379635271d8be57
 +    PS3_TRACE_BEGIN(_tr);
 +    int got = 1;
      const long long deadline = timeout_us ? lwm_now_us() + (long long)timeout_us : 0;
-     while (InterlockedExchange(&sl->state, 2) != 0) {
-         DWORD ms = INFINITE;
-         if (timeout_us) {
+     struct LwmWaiter w;
+     w.next = NULL; w.ev = lwm_thread_event(); w.granted = 0;
+@@ -255,7 +258,7 @@ static int lwm_acquire(struct LwmSlot* sl, uint64_t timeout_us)
+     for (;;) {                                  /* free now: take it; else mark queued */
+         const long s = sl->state;
+         if (s == 0) {
+-            if (InterlockedCompareExchange(&sl->state, 1, 0) == 0) { lwm_qunlock(sl); return 1; }
++            if (InterlockedCompareExchange(&sl->state, 1, 0) == 0) { lwm_qunlock(sl); goto done; }
+         } else if (s == 2 || InterlockedCompareExchange(&sl->state, 2, 1) == 1) {
+             break;
+         }
+@@ -269,7 +272,7 @@ static int lwm_acquire(struct LwmSlot* sl, uint64_t timeout_us)
              const long long left = deadline - lwm_now_us();
--            if (left <= 0) return 0;
-+            if (left <= 0) { got = 0; break; }
+             if (left <= 0) {
+                 lwm_qlock(sl);
+-                if (w.granted) { lwm_qunlock(sl); return 1; }   /* handed over at the deadline */
++                if (w.granted) { lwm_qunlock(sl); goto done; }   /* handed over at the deadline */
+                 struct LwmWaiter* prev = NULL;
+                 for (struct LwmWaiter* p = sl->qhead; p; prev = p, p = p->next)
+                     if (p == &w) {
+@@ -279,14 +282,17 @@ static int lwm_acquire(struct LwmSlot* sl, uint64_t timeout_us)
+                     }
+                 if (!sl->qhead) InterlockedCompareExchange(&sl->state, 1, 2);   /* held, nobody queued */
+                 lwm_qunlock(sl);
+-                return 0;
++                got = 0;
++                goto done;
+             }
              const unsigned long long m = ((unsigned long long)left + 999) / 1000;
              ms = m > 0xFFFFFFFEull ? 0xFFFFFFFEu : (DWORD)m;
          }
-         WaitForSingleObject(sl->sem, ms);
+         WaitForSingleObject(w.ev, ms);          /* a stale signal just loops */
      }
 -    return 1;
++done:
 +    PS3_TRACE_END(_tr, "lwmutex_wait", 0);
 +    return got;
  }
  static void lwm_release(struct LwmSlot* sl)
  {
 diff --git a/runtime/ps3_trace.h b/runtime/ps3_trace.h
-index c9d72f99f9d53caf275d95182d2016816369d821..4e366445f8fb182f276be7290f981568eb6caa69 100644
+index c9d72f99..4e366445 100644
 --- a/runtime/ps3_trace.h
 +++ b/runtime/ps3_trace.h
 @@ -16,8 +16,22 @@ uint64_t ps3_trace_now(void);
@@ -174,5 +196,5 @@ index c9d72f99f9d53caf275d95182d2016816369d821..4e366445f8fb182f276be7290f981568
  }
  #endif
 -- 
-2.56.0
+2.43.0
 

@@ -1,4 +1,4 @@
-From f4318db3c0e61e30d1db636b7abf78c4f78e3110 Mon Sep 17 00:00:00 2001
+From cc9fabda71cd32291be9a803876ce5f3e29d7ced Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 28 Oct 2026 17:08:00 -0300
 Subject: [PATCH] SPURS: PS3_SPURS_PM_SELECT=1 answers a policy module's
@@ -7,17 +7,16 @@ Subject: [PATCH] SPURS: PS3_SPURS_PM_SELECT=1 answers a policy module's
 
 After project-helghast's patch 1058 (MIT). Answered 0, every job manager but
 wid 0's was told to switch after each job.
-
 ---
  libs/spurs/cellSpurs.c     |  7 ++++---
  runtime/spu/spu_channels.c | 10 +++++++++-
  2 files changed, 13 insertions(+), 4 deletions(-)
 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index 52c7394d622279a9be8b42aac21476ee18bfe834..d89e55f527deed51dbb1825914a154925f0d04b3 100644
+index 249df254..f418f356 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
-@@ -591,11 +591,12 @@ static void spurs_api_unlock(struct SpursInst* si)
+@@ -642,11 +642,12 @@ static void spurs_api_unlock(struct SpursInst* si)
  }
  
  /* PS3_SPURS_WANTED=1 (experiment): workloads run only when kicked or when they
@@ -32,20 +31,20 @@ index 52c7394d622279a9be8b42aac21476ee18bfe834..d89e55f527deed51dbb1825914a15492
      return on;
  }
  
-@@ -2199,7 +2200,7 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
+@@ -2360,7 +2361,7 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
                       * patch 1074 ports it): an unkicked workload runs only on
                       * the idle SPUs it asked for, never on a probe */
                      const u32 idle_req = vm_read8(ea + SPURS_WKL_IDLE2 + wid);
 -                    if (!(idle_req > si->active[wid])) continue;
 +                    if (spurs_wanted_only() == 2 || !(idle_req > si->active[wid])) continue;
-                 } else if (!kicked && (kick_pass || (si->pass_no & ((1u << si->idle[wid]) - 1))))
+                 } else if (!kicked && (kick_pass || real || (si->pass_no & ((1u << si->idle[wid]) - 1))))
                      continue;
                  spu_lockline_lock();
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 6e3aa99a390b872598841dcb3e00d1836c866c4f..067047c45b8e2fab6091a5c79c5cab6a57bf42da 100644
+index 0dad4c5b..2fc06f9a 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
-@@ -2767,7 +2767,15 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2775,7 +2775,15 @@ void spu_indirect_branch(spu_context* ctx)
                if (s_t && (n <= 4 || (n % 4096) == 0) && s_poll_logs++ < 64)
                    fprintf(stderr, "[spurs-pm] poll #%u (r3=0x%08X) -> continue\n",
                            n, ctx->gpr[3]._u32[0]); }
@@ -63,5 +62,5 @@ index 6e3aa99a390b872598841dcb3e00d1836c866c4f..067047c45b8e2fab6091a5c79c5cab6a
               * context's tempArea (LS 0x100) on every call, not only at module
               * entry, and jobs that ran since may have overwritten it. */
 -- 
-2.56.0
+2.43.0
 

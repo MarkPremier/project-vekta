@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From b5a804274e09dd5c5439d3880dbf21bc313f4110 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Mon, 9 Nov 2026 22:36:15 -0300
 Subject: [PATCH] ppu: a journal of one thread's guest stores
@@ -32,7 +32,7 @@ specific to the title (a candidate for upstream).
  create mode 100644 runtime/ppu/ppu_store_journal.h
 
 diff --git a/runtime/ppu/ppu_loader.cpp b/runtime/ppu/ppu_loader.cpp
-index 70401a0..76e9254 100644
+index 1cb013d6..f3dc6c06 100644
 --- a/runtime/ppu/ppu_loader.cpp
 +++ b/runtime/ppu/ppu_loader.cpp
 @@ -36,6 +36,7 @@
@@ -43,23 +43,23 @@ index 70401a0..76e9254 100644
  #include "ps3emu/ps3_ftrace.h"   /* PS3_FTRACE timeline */
  #include "ps3emu/milestone.h"   /* ps3_ms / ps3_msf -- boot milestone log */     /* ppu_context, func decls, ppu_recomp_register */
  #include "../memory/vm.h"   /* vm_commit -- sys_mmapper_search_and_map maps for real */
-@@ -1082,6 +1083,7 @@ static inline void resv_line_commit(uint32_t ea) { __atomic_add_fetch(&g_line_ve
- 
- extern "C" int ppu_stwcx32(uint64_t ea, uint32_t expected, uint32_t val)
- {
+@@ -1219,6 +1220,7 @@ extern "C" int ppu_stwcx32(uint64_t ea, uint32_t expected, uint32_t val)
+     /* Consumes the caller's open reservation count on every return, after
+      * the conditional store and its breaks (see ppu_resv_open_note). */
+     PpuResvOpenRelease release_open_count(g_active_ctx);
 +    PPU_JOURNAL_NOTE((uint32_t)ea, 4);   /* the old word, even if the store fails: undoing it restores the same */
      uint32_t exp_raw = __builtin_bswap32(expected);
      uint32_t new_raw = __builtin_bswap32(val);
      if (resv_off())
-@@ -1175,6 +1177,7 @@ extern "C" int ppu_stwcx32(uint64_t ea, uint32_t expected, uint32_t val)
- }
- extern "C" int ppu_stdcx64(uint64_t ea, uint64_t expected, uint64_t val)
- {
+@@ -1315,6 +1317,7 @@ extern "C" int ppu_stdcx64(uint64_t ea, uint64_t expected, uint64_t val)
+     /* Consumes the caller's open reservation count on every return, after
+      * the conditional store and its breaks (see ppu_resv_open_note). */
+     PpuResvOpenRelease release_open_count(g_active_ctx);
 +    PPU_JOURNAL_NOTE((uint32_t)ea, 8);
      uint64_t exp_raw = __builtin_bswap64(expected);
      uint64_t new_raw = __builtin_bswap64(val);
      if (resv_off())
-@@ -1625,10 +1628,12 @@ extern "C" int* ps3_ppu_vcall_sp_slot(void) { return &g_vcall_sp; }
+@@ -1768,10 +1771,12 @@ extern "C" int* ps3_ppu_vcall_sp_slot(void) { return &g_vcall_sp; }
      do {                                                                      \
          if (spu_coh_line_reserved((uint32_t)(a))) {                           \
              spu_lockline_lock();                                              \
@@ -72,7 +72,7 @@ index 70401a0..76e9254 100644
              memcpy(vm_base + (uint32_t)(a), (src), (n));                      \
          }                                                                     \
      } while (0)
-@@ -2150,9 +2155,16 @@ static __attribute__((noinline, cold)) void vm_store_coh(uint32_t ea, uint64_t r
+@@ -2293,9 +2298,16 @@ static __attribute__((noinline, cold)) void vm_store_coh(uint32_t ea, uint64_t r
   * address. One test, then the store; the diagnostics live in the _slow
   * halves, so this half needs no stack frame. */
  static const int s_st_watch_env = (getenv("PPU_WVAL") || getenv("PPU_WWATCH")) ? 1 : 0;
@@ -90,7 +90,7 @@ index 70401a0..76e9254 100644
             a >= 0x1000u && (ppu_vm_size == 0 || (uint64_t)a + n <= ppu_vm_size);
  }
  /* The store window: stores to [0x1000, 0x1000 + g_st_span) need only the
-@@ -2170,10 +2182,22 @@ extern "C" uint32_t g_stk_span = 0;
+@@ -2313,10 +2325,22 @@ extern "C" uint32_t g_stk_span = 0;
  extern "C" void vm_st_window_refresh(void)
  {
      const uint32_t top = (ppu_vm_size && ppu_vm_size < SPU_RAW_BASE) ? ppu_vm_size : SPU_RAW_BASE;
@@ -117,7 +117,7 @@ index 70401a0..76e9254 100644
          if (__builtin_expect((ea) - 0x1000u < g_st_span, 1)) {                \
 diff --git a/runtime/ppu/ppu_store_journal.h b/runtime/ppu/ppu_store_journal.h
 new file mode 100644
-index 0000000..421143e
+index 00000000..421143ec
 --- /dev/null
 +++ b/runtime/ppu/ppu_store_journal.h
 @@ -0,0 +1,118 @@
@@ -240,10 +240,10 @@ index 0000000..421143e
 +
 +#endif
 diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
-index b844844..225c535 100644
+index 5df73792..6ef2f419 100644
 --- a/tools/ppu_lifter.py
 +++ b/tools/ppu_lifter.py
-@@ -188,6 +188,18 @@ extern uint32_t ppu_hle_inject_base;
+@@ -189,6 +189,18 @@ extern uint32_t ppu_hle_inject_base;
  extern uint32_t             g_barrier_sync_watch;
  extern uint32_t             g_null_sweep_hi;
  extern const unsigned char* g_spu_coh_bits;   /* SPU-reserved lines, NULL until the first */
@@ -262,7 +262,7 @@ index b844844..225c535 100644
  #ifdef __cplusplus
  }
  #endif
-@@ -221,7 +233,7 @@ static inline __attribute__((always_inline)) ppu_mm ppu_mm_compute(void)
+@@ -226,7 +238,7 @@ static inline __attribute__((always_inline)) ppu_mm ppu_mm_compute(void)
       * reloaded after every store. A watch armed, or the first SPU line
       * reserved, while a function runs reaches that function's stores only
       * from its next call. */
@@ -271,7 +271,7 @@ index b844844..225c535 100644
      m.bits = g_spu_coh_bits;
  #else
      m.bits = 0;
-@@ -238,7 +250,7 @@ inline uint32_t g_ppu_mm_cache_key = ~0u;
+@@ -243,7 +255,7 @@ inline uint32_t g_ppu_mm_cache_key = ~0u;
  inline const unsigned char* g_ppu_mm_cache_bits;
  static inline __attribute__((always_inline)) ppu_mm ppu_mm_take(void)
  {
@@ -280,7 +280,7 @@ index b844844..225c535 100644
      if (__builtin_expect(key == g_ppu_mm_cache_key && g_spu_coh_bits == g_ppu_mm_cache_bits, 1))
          return g_ppu_mm_cache;
      const ppu_mm m = ppu_mm_compute();
-@@ -267,7 +279,7 @@ static inline __attribute__((always_inline)) int vm_mm_st_ok(const ppu_mm* m, ui
+@@ -272,7 +284,7 @@ static inline __attribute__((always_inline)) int vm_mm_st_ok(const ppu_mm* m, ui
      return 1;
  #endif
      if (!__builtin_expect(vm_mm_in(m->st_span, ea, n), 1) ||
@@ -289,7 +289,7 @@ index b844844..225c535 100644
          return 0;
      const unsigned char* bits = g_spu_coh_bits;
      if (bits) { const uint32_t line = ea >> 7; if ((bits[line >> 3] >> (line & 7)) & 1u) return 0; }
-@@ -3009,7 +3021,7 @@ class PPULifter:
+@@ -3022,7 +3034,7 @@ class PPULifter:
              ra = _reg_idx(ops[0])
              rb = _reg_idx(ops[1])
              return (f"{{ uint64_t ea = ({_xea(ra,rb)}) & ~0x7FULL; "
@@ -299,5 +299,5 @@ index b844844..225c535 100644
          if mn in ("dcbt", "dcbtst", "dcbf", "dcbst", "dcba", "icbi"):
              return f"/* {mn}: cache hint, no-op */;"
 -- 
-2.56.0
+2.43.0
 

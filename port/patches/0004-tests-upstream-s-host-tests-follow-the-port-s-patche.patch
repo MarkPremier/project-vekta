@@ -1,8 +1,7 @@
-From 9d452ac26de4bd1df411a799355fc06ef1b310f3 Mon Sep 17 00:00:00 2001
+From df5374090ccece3266e40e24c2e3b54f98d4d867 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Fri, 30 Oct 2026 21:25:54 +0000
-Subject: [PATCH] tests: upstream's host tests follow the port's
- patches
+Subject: [PATCH] tests: upstream's host tests follow the port's patches
 
 ps3recomp's own tests, run on the patched tree, failed where the port changed a
 design on purpose or added a call from a unit the tests compile on its own:
@@ -48,10 +47,11 @@ field arguments that the GPU motion blur patch (0101) added.
  tools/test_rsx_immediate_vertices.py            |  2 +-
  tools/test_spu_program_pipeline.py              |  4 ++++
  20 files changed, 47 insertions(+), 10 deletions(-)
+ create mode 100644 libs/video/tests/port_links.h
 
 diff --git a/libs/video/tests/port_links.h b/libs/video/tests/port_links.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..123ca3eb051340da747e82d8d48b51466f8c7008
+index 00000000..123ca3eb
 --- /dev/null
 +++ b/libs/video/tests/port_links.h
 @@ -0,0 +1,7 @@
@@ -63,7 +63,7 @@ index 0000000000000000000000000000000000000000..123ca3eb051340da747e82d8d48b5146
 +int rsx_draw_engine_mlaa(u32 location, u32 offset, u32 field_location, u32 field_offset)
 +{ (void)location; (void)offset; (void)field_location; (void)field_offset; return 0; }
 diff --git a/libs/video/tests/test_gcm_flip_stream.c b/libs/video/tests/test_gcm_flip_stream.c
-index c06475ba8addd2e846e4cf98074b65abd569ca41..d69711431b991788a7b0a969763d70df937f1370 100644
+index 4b806906..2de7f73d 100644
 --- a/libs/video/tests/test_gcm_flip_stream.c
 +++ b/libs/video/tests/test_gcm_flip_stream.c
 @@ -29,6 +29,7 @@
@@ -75,7 +75,7 @@ index c06475ba8addd2e846e4cf98074b65abd569ca41..d69711431b991788a7b0a969763d70df
  #include <stdlib.h>
  /* GCM_REPORT_SPU_HOLD_MS asks the SPU task layer whether a task round is
 diff --git a/libs/video/tests/test_gcm_get_on_jump.c b/libs/video/tests/test_gcm_get_on_jump.c
-index be65eb482e0411e42dc8b44215dbf09034fb6872..7be26ffe6385ec0db3bdd3d642301d064c8041aa 100644
+index c2c662b7..8b276e10 100644
 --- a/libs/video/tests/test_gcm_get_on_jump.c
 +++ b/libs/video/tests/test_gcm_get_on_jump.c
 @@ -18,6 +18,7 @@
@@ -87,7 +87,7 @@ index be65eb482e0411e42dc8b44215dbf09034fb6872..7be26ffe6385ec0db3bdd3d642301d06
  #include <stdlib.h>
  /* GCM_REPORT_SPU_HOLD_MS asks the SPU task layer whether a task round is
 diff --git a/libs/video/tests/test_gcm_get_on_release.c b/libs/video/tests/test_gcm_get_on_release.c
-index e05fc617eb3619f570019836bfb6fe7d524b3f3c..df3916dc9f339a661bde705e5521c75ab96b9685 100644
+index be6a4bf8..4f280688 100644
 --- a/libs/video/tests/test_gcm_get_on_release.c
 +++ b/libs/video/tests/test_gcm_get_on_release.c
 @@ -23,6 +23,7 @@
@@ -99,7 +99,7 @@ index e05fc617eb3619f570019836bfb6fe7d524b3f3c..df3916dc9f339a661bde705e5521c75a
  #include <stdlib.h>
  #include <string.h>
 diff --git a/libs/video/tests/test_gcm_legacy_state_filter.c b/libs/video/tests/test_gcm_legacy_state_filter.c
-index 6570a44c774df6b81260ef67603cbd6faccb5d1c..5f840e1fb224a5cc36956e5a0451ce53f5d0ba11 100644
+index 20bce236..d1549e52 100644
 --- a/libs/video/tests/test_gcm_legacy_state_filter.c
 +++ b/libs/video/tests/test_gcm_legacy_state_filter.c
 @@ -12,6 +12,7 @@
@@ -111,7 +111,7 @@ index 6570a44c774df6b81260ef67603cbd6faccb5d1c..5f840e1fb224a5cc36956e5a0451ce53
  #include <stdlib.h>
  #include <string.h>
 diff --git a/libs/video/tests/test_gcm_nop_runs.c b/libs/video/tests/test_gcm_nop_runs.c
-index 135f4bed834f1ca47593a46c702ed1ef07845255..7d6c339647024f2a4bb7d202e1ef925f25366109 100644
+index 873fd00f..423e707d 100644
 --- a/libs/video/tests/test_gcm_nop_runs.c
 +++ b/libs/video/tests/test_gcm_nop_runs.c
 @@ -13,6 +13,7 @@
@@ -123,7 +123,7 @@ index 135f4bed834f1ca47593a46c702ed1ef07845255..7d6c339647024f2a4bb7d202e1ef925f
  #include <stdlib.h>
  /* GCM_REPORT_SPU_HOLD_MS asks the SPU task layer whether a task round is
 diff --git a/libs/video/tests/test_gcm_park_reuse.c b/libs/video/tests/test_gcm_park_reuse.c
-index 5d123ac76db13ed470f92ed286c721d071520727..032322ee8c442049dbc3a64c189ac267062be42b 100644
+index 5e010a5e..771285a4 100644
 --- a/libs/video/tests/test_gcm_park_reuse.c
 +++ b/libs/video/tests/test_gcm_park_reuse.c
 @@ -21,6 +21,7 @@
@@ -135,7 +135,7 @@ index 5d123ac76db13ed470f92ed286c721d071520727..032322ee8c442049dbc3a64c189ac267
  #include <stdlib.h>
  #include <unistd.h>
 diff --git a/libs/video/tests/test_gcm_resync_labels.c b/libs/video/tests/test_gcm_resync_labels.c
-index 68105003a575e9b7bbabd05154f0754313cb54b6..829b3c40901d79db84535c7dda1a26ebe6a94d11 100644
+index aaa9adc0..953364fc 100644
 --- a/libs/video/tests/test_gcm_resync_labels.c
 +++ b/libs/video/tests/test_gcm_resync_labels.c
 @@ -19,6 +19,7 @@
@@ -147,7 +147,7 @@ index 68105003a575e9b7bbabd05154f0754313cb54b6..829b3c40901d79db84535c7dda1a26eb
  #include <stdlib.h>
  #include <time.h>
 diff --git a/libs/video/tests/test_gcm_walker_prof.c b/libs/video/tests/test_gcm_walker_prof.c
-index a54be0fcf7040004d2e3e09055c6bbd6de92419e..cc4ce32bbee8ae3dc5df0c9c768daa978f28f347 100644
+index f4d35a90..886d7ec6 100644
 --- a/libs/video/tests/test_gcm_walker_prof.c
 +++ b/libs/video/tests/test_gcm_walker_prof.c
 @@ -30,6 +30,7 @@ static int wprof_test_nanosleep(const struct timespec* req, struct timespec* rem
@@ -159,7 +159,7 @@ index a54be0fcf7040004d2e3e09055c6bbd6de92419e..cc4ce32bbee8ae3dc5df0c9c768daa97
  #include <stdlib.h>
  #include <string.h>
 diff --git a/runtime/spu/tests/spu_interp_selftest.c b/runtime/spu/tests/spu_interp_selftest.c
-index 21bc39e7cf6c47eacaf10225acae4b14e560ecd2..dd958ca6caac6e7c114eae6416d17b5fddcd076e 100644
+index 21bc39e7..dd958ca6 100644
 --- a/runtime/spu/tests/spu_interp_selftest.c
 +++ b/runtime/spu/tests/spu_interp_selftest.c
 @@ -15,7 +15,7 @@
@@ -172,7 +172,7 @@ index 21bc39e7cf6c47eacaf10225acae4b14e560ecd2..dd958ca6caac6e7c114eae6416d17b5f
  
  /* The rest of the runtime the interpreter reaches: probes off, nothing lifted. */
 diff --git a/runtime/spu/tests/test_mfc_resume_elements.c b/runtime/spu/tests/test_mfc_resume_elements.c
-index 2a930b50b9eea5ebc0579974c4f74285fbc58db0..ac51d6341cb666d0dccdd855b0d1b16e81375fc6 100644
+index 616db879..c0014ac0 100644
 --- a/runtime/spu/tests/test_mfc_resume_elements.c
 +++ b/runtime/spu/tests/test_mfc_resume_elements.c
 @@ -17,6 +17,7 @@ int g_cri_video_dma;
@@ -184,10 +184,10 @@ index 2a930b50b9eea5ebc0579974c4f74285fbc58db0..ac51d6341cb666d0dccdd855b0d1b16e
  volatile unsigned g_sn_defer;
  unsigned long long ps3_ms_now(void) { return 0; }
 diff --git a/runtime/spu/tests/test_spu_coherency.c b/runtime/spu/tests/test_spu_coherency.c
-index b9c714da5495a380d8bfd09322cf6a8ebeff85ab..4407ccb24772c26ad6f5f4cca754a16570458d36 100644
+index 68dbe195..38d488fd 100644
 --- a/runtime/spu/tests/test_spu_coherency.c
 +++ b/runtime/spu/tests/test_spu_coherency.c
-@@ -160,8 +160,10 @@ static void test_ppu_store_raises_lr(void)
+@@ -163,8 +163,10 @@ static void test_ppu_store_raises_lr(void)
      TEST("...and the store itself still lands, big-endian");
      CHECK_EQ_U32(vm_read32(LINE_A + 8), 0xDEADBEEFu);
  
@@ -201,7 +201,7 @@ index b9c714da5495a380d8bfd09322cf6a8ebeff85ab..4407ccb24772c26ad6f5f4cca754a165
      TEST("a second store with no live reservation raises nothing more");
      vm_write32(LINE_A + 8, 0x11111111u);
 diff --git a/runtime/spu/tests/test_spu_interpreter_ilh.c b/runtime/spu/tests/test_spu_interpreter_ilh.c
-index 35a5669c6d38d328c4036d8b402392cd0ffa5d7c..c4060bf1481688ec42a7d20b03bb7de96dcdce4d 100644
+index 35a5669c..c4060bf1 100644
 --- a/runtime/spu/tests/test_spu_interpreter_ilh.c
 +++ b/runtime/spu/tests/test_spu_interpreter_ilh.c
 @@ -9,7 +9,7 @@
@@ -214,7 +214,7 @@ index 35a5669c6d38d328c4036d8b402392cd0ffa5d7c..c4060bf1481688ec42a7d20b03bb7de9
  int g_spu_ls_watch_n, g_spu_ls_probe, g_wws_read_probe, g_wws_code_probe, g_spu_smc_watch;
  spu_lifted_fn spu_lifted_lookup(const spu_context* c, uint32_t a) { (void)c; (void)a; abort(); }
 diff --git a/runtime/spu/tests/test_spu_poison_scan.c b/runtime/spu/tests/test_spu_poison_scan.c
-index 710392d8004c0a2db2421953dea527290bd6002e..4300d81f3a5af94886836256aa1b309a219b88f2 100644
+index 710392d8..4300d81f 100644
 --- a/runtime/spu/tests/test_spu_poison_scan.c
 +++ b/runtime/spu/tests/test_spu_poison_scan.c
 @@ -18,6 +18,7 @@ int g_cri_video_dma;
@@ -226,7 +226,7 @@ index 710392d8004c0a2db2421953dea527290bd6002e..4300d81f3a5af94886836256aa1b309a
  volatile unsigned g_sn_defer;
  unsigned long long ps3_ms_now(void) { return 0; }
 diff --git a/tests/test_sail_boot_callback.cpp b/tests/test_sail_boot_callback.cpp
-index 2b92932e1ac481d6bdffc15f223214f19211baa7..5482f205c6cdaffdb02caedeb3bb45c6d4cf7e19 100644
+index 8d338f31..0432b7ba 100644
 --- a/tests/test_sail_boot_callback.cpp
 +++ b/tests/test_sail_boot_callback.cpp
 @@ -19,6 +19,7 @@ uint32_t prx_resolve_export(uint32_t) { return 0; }
@@ -238,10 +238,10 @@ index 2b92932e1ac481d6bdffc15f223214f19211baa7..5482f205c6cdaffdb02caedeb3bb45c6
  uint32_t ppu_prof_resolve_host(void*) { return 0; }
  void ps3_msf(const char*,...) {}
 diff --git a/tests/test_spurs_coordinator_kick.c b/tests/test_spurs_coordinator_kick.c
-index 8d67906863e1507f92c4ff9a25864bba40fe372b..0a97f0b264e5c027ab9835d187b195e40f527dd5 100644
+index e87e4f0b..471fdaea 100644
 --- a/tests/test_spurs_coordinator_kick.c
 +++ b/tests/test_spurs_coordinator_kick.c
-@@ -30,7 +30,7 @@ static DWORD WINAPI waiter(LPVOID p)
+@@ -33,7 +33,7 @@ static DWORD WINAPI waiter(LPVOID p)
      AcquireSRWLockExclusive(&si->lock);
      waiting = 1;
      while (!__atomic_load_n(&si->kick, __ATOMIC_ACQUIRE))
@@ -250,7 +250,7 @@ index 8d67906863e1507f92c4ff9a25864bba40fe372b..0a97f0b264e5c027ab9835d187b195e4
      woken = 1;
      ReleaseSRWLockExclusive(&si->lock);
      return 0;
-@@ -43,6 +43,7 @@ int main(void)
+@@ -46,6 +46,7 @@ int main(void)
      si = &s_inst[0];
      InitializeSRWLock(&si->lock);
      InitializeConditionVariable(&si->wake);
@@ -258,7 +258,7 @@ index 8d67906863e1507f92c4ff9a25864bba40fe372b..0a97f0b264e5c027ab9835d187b195e4
      __atomic_store_n(&si->ea, SPURS_EA, __ATOMIC_RELEASE);
      si->kernel_live = 1;
  
-@@ -66,10 +67,11 @@ int main(void)
+@@ -77,10 +78,11 @@ int main(void)
      assert(take_kick() == 0);
      si->kernel_live = 1;
  
@@ -275,7 +275,7 @@ index 8d67906863e1507f92c4ff9a25864bba40fe372b..0a97f0b264e5c027ab9835d187b195e4
      assert(t);
      for (;;) {
 diff --git a/tests/test_sysmodule_unload_module_ex.cpp b/tests/test_sysmodule_unload_module_ex.cpp
-index c2546882c7c4f8c129d31e51532a92bbc3471c68..5e6e184359e6641025114e3d23f9046bed4fefb1 100644
+index c2546882..5e6e1843 100644
 --- a/tests/test_sysmodule_unload_module_ex.cpp
 +++ b/tests/test_sysmodule_unload_module_ex.cpp
 @@ -20,6 +20,7 @@ uint32_t prx_resolve_export(uint32_t) { return 0; }
@@ -287,7 +287,7 @@ index c2546882c7c4f8c129d31e51532a92bbc3471c68..5e6e184359e6641025114e3d23f9046b
  uint32_t ppu_prof_resolve_host(void*) { return 0; }
  void ps3_msf(const char*,...) {}
 diff --git a/tools/test_lwcond_layout.py b/tools/test_lwcond_layout.py
-index 74232614b79ea3ec2ba8e09ce017cb24c642e4b8..676c5025b55ed6fe5c57c9099b231bcadd090784 100644
+index 74232614..676c5025 100644
 --- a/tools/test_lwcond_layout.py
 +++ b/tools/test_lwcond_layout.py
 @@ -31,9 +31,13 @@ def extract(src, name):
@@ -318,7 +318,7 @@ index 74232614b79ea3ec2ba8e09ce017cb24c642e4b8..676c5025b55ed6fe5c57c9099b231bca
  %s
  int main() {
 diff --git a/tools/test_rsx_immediate_vertices.py b/tools/test_rsx_immediate_vertices.py
-index 47224895c2317b92820d938fd65e534c4abe32cc..d6a2ff3b1e1350674f3b65147cc94ac8a9cae18b 100644
+index 86f8d79a..927bc243 100644
 --- a/tools/test_rsx_immediate_vertices.py
 +++ b/tools/test_rsx_immediate_vertices.py
 @@ -12,7 +12,7 @@ def main():
@@ -327,11 +327,11 @@ index 47224895c2317b92820d938fd65e534c4abe32cc..d6a2ff3b1e1350674f3b65147cc94ac8
                 "rsx_dispatch.c", "rsx_vertex_compact.c", "rsx_texture_layout.c",
 -               "rsx_vp_decompiler.c", "rsx_fp_decompiler.c"]
 +               "rsx_vp_decompiler.c", "rsx_fp_decompiler.c", "../../runtime/ps3_trace.c"]
-     with tempfile.TemporaryDirectory(prefix="rsx-immediate-") as directory:
-         binary = Path(directory) / "test_rsx_draw_engine"
-         subprocess.run([os.environ.get("CC", "cc"), "-std=gnu17",
+     # The second build takes a larger texture cache from the command line, as a
+     # title whose frames bind more textures does; the header must let it (the
+     # test asserts the size it was told to expect).
 diff --git a/tools/test_spu_program_pipeline.py b/tools/test_spu_program_pipeline.py
-index cdfa2ad5b0c695237e67504ea61f2e15289ea3cb..05af223f9a91709e5b410c7d678aac5d1f667384 100644
+index cdfa2ad5..05af223f 100644
 --- a/tools/test_spu_program_pipeline.py
 +++ b/tools/test_spu_program_pipeline.py
 @@ -226,6 +226,8 @@ class Pipeline(unittest.TestCase):
@@ -353,5 +353,5 @@ index cdfa2ad5b0c695237e67504ea61f2e15289ea3cb..05af223f9a91709e5b410c7d678aac5d
          # Minimal consumer uses the same CMake generation helper as the template.
          cmake_source = 'cmake_minimum_required(VERSION 3.20)\nproject(proof C)\n'
 -- 
-2.56.0
+2.43.0
 

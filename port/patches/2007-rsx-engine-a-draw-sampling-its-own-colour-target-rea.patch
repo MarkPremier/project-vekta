@@ -1,8 +1,8 @@
-From 0ed63befa7f9cecc7b5b4e207a5262922f4ed0b7 Mon Sep 17 00:00:00 2001
+From bc20b4ea7019263a636884e9da9c41d1515294dc Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 14 Oct 2026 10:05:53 -0300
-Subject: [PATCH] rsx engine: a draw sampling its own colour target reads
- a copy through guest memory; debug knobs
+Subject: [PATCH] rsx engine: a draw sampling its own colour target reads a
+ copy through guest memory; debug knobs
 
 Killzone HD's last scene draw is a full-screen colour-correction pass that
 samples the frame it writes through a 256x1 ramp. The own-target read fell
@@ -12,17 +12,16 @@ Debug: RSX_ENGINE_PASS_DUMP_EVERY, RSX_ENGINE_PASS_DUMP_CONSTS, per-draw
 depth/stencil state, texture bytes, clear masks and first vertex in the
 pass dump; RSX_ENGINE_PS_DEBUG, RSX_ENGINE_NO_BLEND/NO_STENCIL/NO_DEPTH,
 RSX_ENGINE_SKIP_PARTIAL_CLEAR; RSX_VK_DRAW_STATS.
-
 ---
- libs/video/rsx_draw_engine.c    | 65 +++++++++++++++++++++++++++++++++++++++--
- libs/video/rsx_vulkan_backend.c | 33 +++++++++++++++------
+ libs/video/rsx_draw_engine.c    | 65 ++++++++++++++++++++++++++++++++-
+ libs/video/rsx_vulkan_backend.c | 33 ++++++++++++-----
  2 files changed, 87 insertions(+), 11 deletions(-)
 
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e836340460 100644
+index f8a97a62..158242a3 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
-@@ -433,6 +433,8 @@ void rsx_draw_engine_decode_render_state(const rsx_dispatch* rsx,
+@@ -454,6 +454,8 @@ void rsx_draw_engine_decode_render_state(const rsx_dispatch* rsx,
      rs->alpha_ref_format = sf.color_format;
      rs->rt_fp16 = sf.color_format == RSX_SURFACE_FMT_F_W16Z16Y16X16;
      rs->blend_enable = rsx_dsp_reg(rsx, M_BLEND_ENABLE) & 1;
@@ -31,7 +30,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
      const u32 sfac = rsx_dsp_reg(rsx, M_BLEND_SFACTOR);
      const u32 dfac = rsx_dsp_reg(rsx, M_BLEND_DFACTOR);
      const u32 eq   = rsx_dsp_reg(rsx, M_BLEND_EQUATION);
-@@ -475,6 +477,10 @@ void rsx_draw_engine_decode_render_state(const rsx_dispatch* rsx,
+@@ -496,6 +498,10 @@ void rsx_draw_engine_decode_render_state(const rsx_dispatch* rsx,
          const u32 z = rsx_dsp_reg(rsx, M_ZMIN_MAX_CONTROL);
          rs->depth_clamp = eng_depth_clamp_on() && ((z & 0xF0u) != 0 || (z & 0x0Fu) == 0);
      }
@@ -42,7 +41,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
  }
  
  u64 rsx_draw_engine_hash_render_state(const rsx_be_render_state* rs, u64 hash)
-@@ -2327,6 +2333,20 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
+@@ -2586,6 +2592,20 @@ static u32 eng_pipeline_get(const rsx_vertex_layout_plan* layout,
              }
          }
      }
@@ -63,7 +62,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
      if (vi > 0 && fi > 0)
          handle = g.be->pipeline_create(g.be->user, s_vs_hlsl, s_ps_hlsl, rs,
                                         layout, layout->stride, rt_fmt, rt_count);
-@@ -3123,9 +3143,11 @@ static void pd_note(const u32* targets, u32 n_targets, u32 zslot,
+@@ -3438,9 +3458,11 @@ static void pd_note(const u32* targets, u32 n_targets, u32 zslot,
      }
      if (s_pd.draws_log) {
          fprintf(s_pd.draws_log, "pass %03u draw %u: pipe %u cmask %08X blend %u %X/%X"
@@ -77,8 +76,8 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
          if (rsx_dsp_reg(&g.rsx, M_POLY_OFFSET_FILL) & 1u) {
              const u32 f = rsx_dsp_reg(&g.rsx, M_POLY_OFFSET_FACTOR);
              const u32 b = rsx_dsp_reg(&g.rsx, M_POLY_OFFSET_BIAS);
-@@ -3140,7 +3162,23 @@ static void pd_note(const u32* targets, u32 n_targets, u32 zslot,
-             rsx_dsp_get_texture(&g.rsx, u, &t);
+@@ -3455,7 +3477,23 @@ static void pd_note(const u32* targets, u32 n_targets, u32 zslot,
+             eng_get_texture(u, &t);
              fprintf(s_pd.draws_log, " t%u %u:0x%08X f%02X %ux%u", u, t.location, t.offset,
                      t.format & 0xFFu, t.width, t.height);
 +            { const u8* b = eng_guest_ptr(NULL, t.location, t.offset, 16);
@@ -101,7 +100,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
          fprintf(s_pd.draws_log, "\n");
      }
      if (s_pd.draws++) return;
-@@ -3425,6 +3463,17 @@ static void sink_end(void* user, const rsx_dispatch* r)
+@@ -3786,6 +3824,17 @@ static void sink_end(void* user, const rsx_dispatch* r)
        if (s_dbz.unit) { alpha[4] = s_dbz.mn; alpha[5] = s_dbz.mx; alpha[6] = alpha[7] = 0.0f; } }
  
      pd_note(targets, n_targets, zslot, &rs, pipeline, tex_mask);
@@ -119,7 +118,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
  
      /* The depth attachment is cleared the first time it is bound, so a title
       * that never clears its shadow zeta still tests against something. */
-@@ -3493,6 +3542,13 @@ static void sink_end(void* user, const rsx_dispatch* r)
+@@ -3871,6 +3920,13 @@ static void sink_end(void* user, const rsx_dispatch* r)
       * the test hook means: a draw through the built-in pair is a draw, not
       * evidence that the decompile-translate-compile path worked. */
      if (!pipeline_is_fixed) g.guest_draws++;
@@ -133,7 +132,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
  
      if (rs.color_mask) eng_surfaces_wrote(targets, n_targets);
      if (zslot != ENG_INVALID && rs.depth_test && rs.depth_write) {
-@@ -3518,6 +3574,11 @@ static void sink_clear(void* user, const rsx_dispatch* r, u32 mask)
+@@ -3897,6 +3953,11 @@ static void sink_clear(void* user, const rsx_dispatch* r, u32 mask)
  
      rsx_dsp_surface sf;
      rsx_dsp_get_surface(&g.rsx, &sf);
@@ -146,7 +145,7 @@ index 19548e0a48e153c9be738e1a44f549393ae921f2..6ef38a613a436f897c5b7ceb2a6947e8
                  RSX_CLEAR_COLOR_B | RSX_CLEAR_COLOR_A)) {
          const u32 c = rsx_dsp_clear_color(&g.rsx);
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index cb422e750a5680a913141fe5dbb9cf53fba27791..94fd7bf70f61e2c03b09eda49778d908fe052795 100644
+index cb422e75..94fd7bf7 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -3614,39 +3614,53 @@ static VkDescriptorSet vk_eng_write_descriptors_to(const vk_eng_pipe* P, VkDescr
@@ -221,5 +220,5 @@ index cb422e750a5680a913141fe5dbb9cf53fba27791..94fd7bf70f61e2c03b09eda49778d908
      s_eb.draws++;
      if (++s_eb_pending >= s_eb.max_draws) vk_eng_flush();
 -- 
-2.56.0
+2.43.0
 

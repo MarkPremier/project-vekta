@@ -1,12 +1,11 @@
-From 70b643b4836ae57c3c3a3804dfc43f10378284d1 Mon Sep 17 00:00:00 2001
+From 77e4ad54eae0710e071c97e1d8715d479a9e9de0 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 28 Oct 2026 14:44:46 -0300
-Subject: [PATCH] MinGW (clang): SEH-free sampler stack read,
- ppu_resv_break linkage, SPURS poll sleep, capture mkdir
+Subject: [PATCH] MinGW (clang): SEH-free sampler stack read, ppu_resv_break
+ linkage, SPURS poll sleep, capture mkdir
 
 The sampler's stack read and the ppu_resv_break linkage follow
 project-helghast's patch 0002 (MIT).
-
 ---
  libs/spurs/cellSpurs.c       |  4 ++++
  libs/video/rsx_draw_engine.c |  7 +++++++
@@ -14,10 +13,10 @@ project-helghast's patch 0002 (MIT).
  3 files changed, 18 insertions(+), 4 deletions(-)
 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index 6d6bcdf218925beebdbdecdffaabd8f900938793..12dc261cc57839652a6fb327b9a4920df19c1be6 100644
+index 51405f75..3d045b3b 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
-@@ -2129,8 +2129,12 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
+@@ -2288,8 +2288,12 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
              kick_pass = ++kick_run < 16;
          } else if (s_poll_us < 1000) {
              ReleaseSRWLockExclusive(&si->lock);
@@ -31,7 +30,7 @@ index 6d6bcdf218925beebdbdecdffaabd8f900938793..12dc261cc57839652a6fb327b9a4920d
              (void)__atomic_exchange_n(&si->kick, 0, __ATOMIC_ACQ_REL);
          } else {
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index ffa737df7802c9657e5d67baead51d1c8e5ee479..9694dd73e3632612f919a8ed3286ab5c4ea49658 100644
+index 5e4eda64..b786fa17 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -26,6 +26,9 @@
@@ -44,7 +43,7 @@ index ffa737df7802c9657e5d67baead51d1c8e5ee479..9694dd73e3632612f919a8ed3286ab5c
  
  /* Each pipeline's two programs, kept for an F12 capture to write the ones
   * its draws use (RSX_ENGINE_SHADER_DUMP writes them as they are made). */
-@@ -3042,7 +3045,11 @@ static int pd_capturing(void)
+@@ -3357,7 +3360,11 @@ static int pd_capturing(void)
          static char dir[64];
          const time_t now = time(NULL);
          strftime(dir, sizeof dir, "capture_%Y%m%d_%H%M%S", localtime(&now));
@@ -57,7 +56,7 @@ index ffa737df7802c9657e5d67baead51d1c8e5ee479..9694dd73e3632612f919a8ed3286ab5c
          { const char* x = getenv("RSX_ENGINE_PASS_DUMP_MAX"); s_pd.max_passes = x ? (u32)strtoul(x, NULL, 0) : 16u; }
          s_pd.pass = 0; s_pd.draws = 0; s_pd.clears = 0; s_pd.first[0] = 0;
 diff --git a/runtime/ppu/ppu_loader.cpp b/runtime/ppu/ppu_loader.cpp
-index a544b9f98ed81fc03c8b7879b539e7df88f7984b..70401a0a666f09d6c9ffb2fecd2bd91bbbb47bc5 100644
+index 7211a438..1cb013d6 100644
 --- a/runtime/ppu/ppu_loader.cpp
 +++ b/runtime/ppu/ppu_loader.cpp
 @@ -632,11 +632,13 @@ static uint32_t samp_stack_guest(HANDLE h, const CONTEXT* c)
@@ -77,7 +76,7 @@ index a544b9f98ed81fc03c8b7879b539e7df88f7984b..70401a0a666f09d6c9ffb2fecd2bd91b
  #endif
          uint32_t g = samp_lookup(v);
          if (g) return g;
-@@ -1001,7 +1003,8 @@ static inline volatile LONG* resv_slot(uint64_t ea) { return &g_resv_locks[((uin
+@@ -1123,7 +1125,8 @@ static inline volatile LONG* resv_slot(uint64_t ea) { return &g_resv_locks[((uin
  static inline volatile LONG* resv_line_slot(uint64_t ea) { return &g_resv_locks[((uint32_t)ea >> 7) & (PPU_RESV_LOCKS - 1)]; }
  static inline void resv_lock(volatile LONG* L)   { while (_InterlockedExchange(L, 1)) { while (*L) YieldProcessor(); } }
  static inline void resv_unlock(volatile LONG* L) { _InterlockedExchange(L, 0); }
@@ -85,8 +84,8 @@ index a544b9f98ed81fc03c8b7879b539e7df88f7984b..70401a0a666f09d6c9ffb2fecd2bd91b
 +/* extern "C", as declared above: clang and GCC reject extern-then-static */
 +extern "C" void ppu_resv_break(uint64_t addr)   /* MUST hold g_resv_lock */
  {
-     uint64_t a = (uint32_t)addr;   /* match the inline guard: reserve_addr holds (uint32_t)ea */
-     long n = g_resv_ctx_n; if (n > PPU_RESV_MAX) n = PPU_RESV_MAX;
+     /* Opt-in skip (see ppu_resv_open_note). The caller's own reservation is the
+      * one its store-conditional just consumed, so it is spared from the count. */
 -- 
-2.56.0
+2.43.0
 

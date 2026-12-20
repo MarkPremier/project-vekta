@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 47c319e0a7d8172cc03b4574d4a952403ba43099 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 24 Nov 2026 12:59:46 -0300
 Subject: [PATCH] ppu_lifter: --func-names names functions from a file,
@@ -16,16 +16,16 @@ a message. Without the option the output
 is what it was. tools/test_ppu_func_names.py checks the names, the address in function_table, that only the names
 differ from a plain lift, and the two refusals.
 ---
- tools/ppu_lifter.py          | 79 +++++++++++++++++++++++++++++++-----
+ tools/ppu_lifter.py          | 78 +++++++++++++++++++++++++++++++-----
  tools/test_ppu_func_names.py | 53 ++++++++++++++++++++++++
- 2 files changed, 121 insertions(+), 11 deletions(-)
+ 2 files changed, 120 insertions(+), 11 deletions(-)
  create mode 100644 tools/test_ppu_func_names.py
 
 diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
-index 225c535..ab7f65c 100644
+index 6ef2f419..27cf1e5d 100644
 --- a/tools/ppu_lifter.py
 +++ b/tools/ppu_lifter.py
-@@ -1185,6 +1185,11 @@ class PPULifter:
+@@ -1194,6 +1194,11 @@ class PPULifter:
          # addr(int) -> recovered name label (from Ghidra analysis). Emitted as a
          # comment above func_ADDR so dispatch stays address-based.
          self.name_map: dict[int, str] = {}
@@ -37,7 +37,7 @@ index 225c535..ab7f65c 100644
          # Symbol prefix for every emitted func_* / function_table[] symbol, so
          # a relocated PRX image (e.g. libsre_) can link alongside the main
          # title without func_XXXXXXXX / function_table collisions. Shared types
-@@ -1234,11 +1239,15 @@ class PPULifter:
+@@ -1243,11 +1248,15 @@ class PPULifter:
          hi = bisect.bisect_left(addrs, end)
          return ordered[lo:hi]
  
@@ -54,7 +54,7 @@ index 225c535..ab7f65c 100644
              start_addr=start,
              end_addr=end,
          )
-@@ -2237,7 +2246,7 @@ class PPULifter:
+@@ -2246,7 +2255,7 @@ class PPULifter:
                      # runs on its own frame; the mid-function pass lifts func_<tgt>
                      # (it starts at the prologue, so it's a clean framed function).
                      self.branch_targets.add(tgt)
@@ -63,7 +63,7 @@ index 225c535..ab7f65c 100644
                  if func.start_addr <= tgt < func.end_addr:
                      return f"goto loc_{tgt:08X};"
                  elif self._outside_code(tgt):
-@@ -2249,7 +2258,7 @@ class PPULifter:
+@@ -2258,7 +2267,7 @@ class PPULifter:
                      # stack-growing recursion when backward branches re-enter
                      # a fragment's prologue (stack allocation).
                      self.branch_targets.add(tgt)
@@ -72,7 +72,7 @@ index 225c535..ab7f65c 100644
              except ValueError:
                  return f"goto {target}; /* branch */"
  
-@@ -2272,7 +2281,7 @@ class PPULifter:
+@@ -2281,7 +2290,7 @@ class PPULifter:
                  # PPC `bl` sets LR = return address (next instr). Emit it so mflr
                  # reads the correct value AND stack-saved LRs are real return
                  # addresses -> reliable back-chain unwinding for diagnostics.
@@ -81,7 +81,7 @@ index 225c535..ab7f65c 100644
                  if tgt in self.setjmp_addrs:
                      # A host longjmp lands here, with the guest registers the
                      # lifted longjmp restored: r3 = its value, as after a setjmp.
-@@ -2337,7 +2346,7 @@ class PPULifter:
+@@ -2346,7 +2355,7 @@ class PPULifter:
                      cond = self._branch_condition(mn, ops, insn.raw)
                      self.branch_targets.add(tgt)
                      return (f"if ({cond}) {{ g_trampoline_fn = "
@@ -90,7 +90,7 @@ index 225c535..ab7f65c 100644
                  if func.start_addr <= tgt < func.end_addr:
                      cond = self._branch_condition(mn, ops, insn.raw)
                      return f"if ({cond}) goto loc_{tgt:08X};"
-@@ -2349,7 +2358,7 @@ class PPULifter:
+@@ -2358,7 +2367,7 @@ class PPULifter:
                      cond = self._branch_condition(mn, ops, insn.raw)
                      # Use trampoline for cross-fragment conditional branches
                      self.branch_targets.add(tgt)
@@ -99,7 +99,7 @@ index 225c535..ab7f65c 100644
              except ValueError:
                  return f"/* {mn} {insn.operands} */;"
  
-@@ -2380,7 +2389,7 @@ class PPULifter:
+@@ -2389,7 +2398,7 @@ class PPULifter:
                          self.branch_targets.add(c)
                          arms.append(
                              f"case 0x{c:08X}u: {{ g_trampoline_fn = "
@@ -108,7 +108,7 @@ index 225c535..ab7f65c 100644
                  if arms:
                      return ("switch ((uint32_t)ctx->ctr) { " + "".join(arms) +
                              " default: ps3_indirect_call(ctx); return; } return;")
-@@ -4139,8 +4148,17 @@ class PPULifter:
+@@ -4158,8 +4167,17 @@ class PPULifter:
                  lines.append(f"void {func.name}_lifted(ppu_context* ctx); /* {func.name} is native */")
          # Also declare any call targets that aren't defined
          defined = {f.start_addr for f in self.functions}
@@ -128,7 +128,7 @@ index 225c535..ab7f65c 100644
          lines.append("")
          return "\n".join(lines)
  
-@@ -5050,10 +5068,35 @@ def discover_jump_tables(all_insns, read_u32, toc, text_lo, text_hi, func_starts
+@@ -5069,11 +5087,35 @@ def discover_jump_tables(all_insns, read_u32, toc, text_lo, text_hi, func_starts
  
  _WORKER_STATE: dict = {}
  
@@ -158,14 +158,14 @@ index 225c535..ab7f65c 100644
  
  def _worker_init(segs, big_endian, name_map, prefix, hle_stub_nids=None,
                   function_entries=None, code_lo=0, code_hi=None, jump_tables=None,
--                 toc_base=0, insn_patches=None, setjmp_addrs=None, longjmp_addrs=None):
-+                 toc_base=0, insn_patches=None, setjmp_addrs=None, longjmp_addrs=None,
-+                 func_names=None):
+                  toc_base=0, insn_patches=None, resv_open_count=False,
+-                 setjmp_addrs=None, longjmp_addrs=None):
++                 setjmp_addrs=None, longjmp_addrs=None, func_names=None):
 +    _WORKER_STATE["func_names"] = func_names or {}
      _WORKER_STATE["setjmp_addrs"] = setjmp_addrs or set()
      _WORKER_STATE["longjmp_addrs"] = longjmp_addrs or set()
      _WORKER_STATE["segs"] = segs
-@@ -5077,6 +5120,7 @@ def _worker_lift(task):
+@@ -5098,6 +5140,7 @@ def _worker_lift(task):
      idx0, bounds = task
      lifter = PPULifter(prefix=_WORKER_STATE.get("prefix", ""))
      lifter.name_map = _WORKER_STATE["names"]
@@ -173,17 +173,17 @@ index 225c535..ab7f65c 100644
      # Import stubs must dispatch as ps3_hle_call in workers too, else the literal
      # .lib.stub trampoline (which derefs an unpopulated import table) is lifted as
      # real code and bctrl's to garbage. (Single-threaded lift set this directly.)
-@@ -5125,7 +5169,8 @@ def _parallel_lift(lifter, func_bounds, segs, big_endian, jobs):
+@@ -5147,7 +5190,8 @@ def _parallel_lift(lifter, func_bounds, segs, big_endian, jobs):
                               lifter.code_lo, lifter.code_hi, lifter.jump_tables,
                               getattr(lifter, "toc_base", 0),
-                              lifter.insn_patches,
+                              lifter.insn_patches, lifter.resv_open_count,
 -                             lifter.setjmp_addrs, lifter.longjmp_addrs))
 +                             lifter.setjmp_addrs, lifter.longjmp_addrs,
 +                             lifter.func_names))
      try:
          for idx0, results, ct, bt in pool.imap_unordered(_worker_lift, tasks):
              results_by_idx[idx0] = results
-@@ -5168,6 +5213,10 @@ def main() -> None:
+@@ -5190,6 +5234,10 @@ def main() -> None:
      parser.add_argument("--names", metavar="FILE", default=None,
                          help="JSON name map from ghidra_names.py "
                               "({\"0xADDR\": {\"label\": ...}}); emitted as comments")
@@ -194,7 +194,7 @@ index 225c535..ab7f65c 100644
      parser.add_argument("--jobs", "-j", type=int,
                          default=max(1, os.cpu_count() or 1),
                          help="Worker processes for the main lift "
-@@ -5744,6 +5793,14 @@ def main() -> None:
+@@ -5773,6 +5821,14 @@ def main() -> None:
                  loaded += 1
          print(f"  Loaded {loaded} recovered names from {args.names}")
  
@@ -211,7 +211,7 @@ index 225c535..ab7f65c 100644
      else:
 diff --git a/tools/test_ppu_func_names.py b/tools/test_ppu_func_names.py
 new file mode 100644
-index 0000000..56bba2f
+index 00000000..56bba2f4
 --- /dev/null
 +++ b/tools/test_ppu_func_names.py
 @@ -0,0 +1,53 @@
@@ -268,3 +268,6 @@ index 0000000..56bba2f
 +
 +if __name__ == '__main__':
 +    main()
+-- 
+2.43.0
+

@@ -1,29 +1,28 @@
-From cabb553bf12681b7899bd5c6b0fddcbc14e8d1b0 Mon Sep 17 00:00:00 2001
+From ee7e8b15f8751dba70c2e10912fab8f9eff8e5c8 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 27 Oct 2026 17:58:29 -0300
 Subject: [PATCH] ppu_lifter: memory-model accessors always inline; stack
  stores skip the reservation bitmap
 
 The ppu_mm accessors were outlined in the large lifted functions (vm_read32_mm alone was 6% of KZ1 HD's main thread). Stores through r1 become vm_writeN_stk: the span compare and the store, no bitmap (no SPU reserves a PPU stack line); PPU_LIFT_NO_STK=1 lifts them as plain stores. Level 7 at the 144 Hz clock with PGO: 82 -> 95 -> 116 fps.
-
 ---
  tools/ppu_lifter.py | 51 ++++++++++++++++++++++++++++++++++-----------
  1 file changed, 39 insertions(+), 12 deletions(-)
 
 diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
-index a5540e35..2de0da82 100644
+index d55dc1fa..86eaf356 100644
 --- a/tools/ppu_lifter.py
 +++ b/tools/ppu_lifter.py
-@@ -194,7 +194,7 @@ extern const unsigned char* g_spu_coh_bits;   /* SPU-reserved lines, NULL until
-  * they also turned away, the gcm ref-poll word, is only special to vm_read32,
-  * so only the 32-bit load still tests it. */
- typedef struct ppu_mm { uint8_t* vb; int64_t ld_span, st_span; uint32_t poll; } ppu_mm;
+@@ -198,7 +198,7 @@ extern const unsigned char* g_spu_coh_bits;   /* SPU-reserved lines, NULL until
+  * as the hardware sees put whoever writes it), so only the 32-bit store tests
+  * that. */
+ typedef struct ppu_mm { uint8_t* vb; int64_t ld_span, st_span; uint32_t poll, put; } ppu_mm;
 -static inline ppu_mm ppu_mm_take(void)
 +static inline __attribute__((always_inline)) ppu_mm ppu_mm_take(void)
  {
      const uint32_t hi = (ppu_vm_size != 0 && ppu_vm_size < 0xE0000000u) ? ppu_vm_size : 0xE0000000u;
      const int64_t span = hi > 0x10000u ? (int64_t)(hi - 0x10000u) : 0;
-@@ -208,15 +208,15 @@ static inline ppu_mm ppu_mm_take(void)
+@@ -213,15 +213,15 @@ static inline ppu_mm ppu_mm_take(void)
  /* [ea, ea + n) inside [0x10000, 0x10000 + span). Below 0x10000 the 32-bit
   * subtraction wraps past any span. Signed, so span - n is computed once per
   * function and a span of 0 still turns everything away. */
@@ -42,7 +41,7 @@ index a5540e35..2de0da82 100644
  {
      if (!__builtin_expect(vm_mm_in(m->st_span, ea, n), 1) ||
          __builtin_expect((g_barrier_sync_watch | g_null_sweep_hi) != 0, 0))
-@@ -225,13 +225,13 @@ static inline int vm_mm_st_ok(const ppu_mm* m, uint32_t ea, uint32_t n)
+@@ -230,13 +230,13 @@ static inline int vm_mm_st_ok(const ppu_mm* m, uint32_t ea, uint32_t n)
      if (bits) { const uint32_t line = ea >> 7; if ((bits[line >> 3] >> (line & 7)) & 1u) return 0; }
      return 1;
  }
@@ -58,7 +57,7 @@ index a5540e35..2de0da82 100644
  {
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_ok(m, ea, 2), 1)) {   /* aligned: single-copy atomic, as on Cell */
-@@ -241,7 +241,7 @@ static inline uint16_t vm_read16_mm(const ppu_mm* m, uint64_t a)
+@@ -246,7 +246,7 @@ static inline uint16_t vm_read16_mm(const ppu_mm* m, uint64_t a)
          return __builtin_bswap16(v); }
      return vm_read16(a);
  }
@@ -67,7 +66,7 @@ index a5540e35..2de0da82 100644
  {
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_ok(m, ea, 4), 1) && __builtin_expect(ea != m->poll, 1)) {   /* aligned: single-copy atomic, as on Cell */
-@@ -251,7 +251,7 @@ static inline uint32_t vm_read32_mm(const ppu_mm* m, uint64_t a)
+@@ -256,7 +256,7 @@ static inline uint32_t vm_read32_mm(const ppu_mm* m, uint64_t a)
          return __builtin_bswap32(v); }
      return vm_read32(a);
  }
@@ -76,7 +75,7 @@ index a5540e35..2de0da82 100644
  {
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_ok(m, ea, 8), 1)) {   /* aligned: single-copy atomic, as on Cell */
-@@ -261,13 +261,13 @@ static inline uint64_t vm_read64_mm(const ppu_mm* m, uint64_t a)
+@@ -266,13 +266,13 @@ static inline uint64_t vm_read64_mm(const ppu_mm* m, uint64_t a)
          return __builtin_bswap64(v); }
      return vm_read64(a);
  }
@@ -92,7 +91,7 @@ index a5540e35..2de0da82 100644
  {
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_st_ok(m, ea, 2), 1)) {   /* aligned: single-copy atomic, as on Cell */
-@@ -277,7 +277,7 @@ static inline void vm_write16_mm(const ppu_mm* m, uint64_t a, uint16_t v)
+@@ -282,7 +282,7 @@ static inline void vm_write16_mm(const ppu_mm* m, uint64_t a, uint16_t v)
          return; }
      vm_write16(a, v);
  }
@@ -100,8 +99,8 @@ index a5540e35..2de0da82 100644
 +static inline __attribute__((always_inline)) void vm_write32_mm(const ppu_mm* m, uint64_t a, uint32_t v)
  {
      const uint32_t ea = (uint32_t)a;
-     if (__builtin_expect(vm_mm_st_ok(m, ea, 4), 1)) {
-@@ -287,7 +287,7 @@ static inline void vm_write32_mm(const ppu_mm* m, uint64_t a, uint32_t v)
+     if (__builtin_expect(vm_mm_st_ok(m, ea, 4), 1) && __builtin_expect(ea != m->put, 1)) {
+@@ -292,7 +292,7 @@ static inline void vm_write32_mm(const ppu_mm* m, uint64_t a, uint32_t v)
          return; }
      vm_write32(a, v);
  }
@@ -110,7 +109,7 @@ index a5540e35..2de0da82 100644
  {
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_st_ok(m, ea, 8), 1)) {
-@@ -654,6 +654,28 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
+@@ -659,6 +659,28 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
  #define vm_write16(a, v) vm_write16_mm(&_mm, a, v)
  #define vm_write32(a, v) vm_write32_mm(&_mm, a, v)
  #define vm_write64(a, v) vm_write64_mm(&_mm, a, v)
@@ -139,7 +138,7 @@ index a5540e35..2de0da82 100644
  #endif
  
  """
-@@ -662,6 +684,8 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
+@@ -667,6 +689,8 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
  # Instruction -> C translation
  # ---------------------------------------------------------------------------
  
@@ -148,7 +147,7 @@ index a5540e35..2de0da82 100644
  def _parse_operands(operands: str) -> list[str]:
      """Split operands string by commas, stripping whitespace."""
      return [o.strip() for o in operands.split(",") if o.strip()]
-@@ -4227,7 +4251,10 @@ class PPULifter:
+@@ -4246,7 +4270,10 @@ class PPULifter:
          suffix = "_lifted" if func.name in _native_overrides() else ""
          lines.append(f"void {weak}{func.name}{suffix}(ppu_context* ctx) {{")
          lines.append("    PPU_MM_SNAP")
@@ -160,5 +159,5 @@ index a5540e35..2de0da82 100644
  
          # If a function doesn't end with blr/b/bctr (a return or unconditional
 -- 
-2.56.0
+2.43.0
 

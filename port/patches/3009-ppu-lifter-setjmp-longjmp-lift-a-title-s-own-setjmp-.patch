@@ -1,4 +1,4 @@
-From 5e6266704e4052802d0a19b6d377daccc419c182 Mon Sep 17 00:00:00 2001
+From fb238038e8396849835d9589fb7a96abc82445e3 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Sat, 17 Oct 2026 04:44:28 -0300
 Subject: [PATCH] ppu lifter: --setjmp/--longjmp lift a title's own
@@ -9,18 +9,17 @@ returns to its own caller instead of the setjmp, with every host frame in
 between still on the host stack: guest and host stacks disagree from there
 on. Killzone 1 HD raises its Lua 4.0 script errors this way, and the first
 one corrupted memory and crashed the game.
-
 ---
- tools/ppu_lifter.py         | 62 ++++++++++++++++++++++++++--
+ tools/ppu_lifter.py         | 63 +++++++++++++++++++++++++++--
  tools/test_lifter_setjmp.py | 80 +++++++++++++++++++++++++++++++++++++
- 2 files changed, 139 insertions(+), 3 deletions(-)
+ 2 files changed, 140 insertions(+), 3 deletions(-)
  create mode 100644 tools/test_lifter_setjmp.py
 
 diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
-index 4d3c08a0..4f7e66f9 100644
+index 4f7c590e..1c5b78ce 100644
 --- a/tools/ppu_lifter.py
 +++ b/tools/ppu_lifter.py
-@@ -574,6 +574,32 @@ static inline uint64_t ppc_mulhdu(uint64_t a, uint64_t b) {
+@@ -579,6 +579,32 @@ static inline uint64_t ppc_mulhdu(uint64_t a, uint64_t b) {
  
  #include "ppu_vmx.h"   /* exact VMX semantics (runtime/ppu/ppu_vmx.h) */
  
@@ -53,7 +52,7 @@ index 4d3c08a0..4f7e66f9 100644
  /* VM base pointer (defined by game project) */
  extern "C" uint8_t* vm_base;
  
-@@ -1038,6 +1064,14 @@ class PPULifter:
+@@ -1043,6 +1069,14 @@ class PPULifter:
          # `.lib.stub` trampoline (which derefs an import pointer table the recomp
          # never populates -> bctrl to garbage). Populated from --hle-stubs.
          self.hle_stub_nids: dict[int, int] = {}
@@ -68,7 +67,7 @@ index 4d3c08a0..4f7e66f9 100644
          # Module primary TOC (r2). Set by main() only when the ELF yields exactly
          # one TOC candidate; enables the `ld r2, N(r1)` restore lowering below.
          self.toc_base: int = 0
-@@ -2135,7 +2169,16 @@ class PPULifter:
+@@ -2144,7 +2178,16 @@ class PPULifter:
                  # PPC `bl` sets LR = return address (next instr). Emit it so mflr
                  # reads the correct value AND stack-saved LRs are real return
                  # addresses -> reliable back-chain unwinding for diagnostics.
@@ -86,37 +85,38 @@ index 4d3c08a0..4f7e66f9 100644
              except ValueError:
                  return f"/* bl {target} */;"
  
-@@ -4907,7 +4950,9 @@ _WORKER_STATE: dict = {}
+@@ -4926,7 +4969,10 @@ _WORKER_STATE: dict = {}
  
  def _worker_init(segs, big_endian, name_map, prefix, hle_stub_nids=None,
                   function_entries=None, code_lo=0, code_hi=None, jump_tables=None,
--                 toc_base=0, insn_patches=None):
-+                 toc_base=0, insn_patches=None, setjmp_addrs=None, longjmp_addrs=None):
+-                 toc_base=0, insn_patches=None, resv_open_count=False):
++                 toc_base=0, insn_patches=None, resv_open_count=False,
++                 setjmp_addrs=None, longjmp_addrs=None):
 +    _WORKER_STATE["setjmp_addrs"] = setjmp_addrs or set()
 +    _WORKER_STATE["longjmp_addrs"] = longjmp_addrs or set()
      _WORKER_STATE["segs"] = segs
      _WORKER_STATE["be"] = big_endian
      _WORKER_STATE["names"] = name_map
-@@ -4939,6 +4984,8 @@ def _worker_lift(task):
-     lifter.jump_tables = _WORKER_STATE.get("jump_tables", {})
+@@ -4960,6 +5006,8 @@ def _worker_lift(task):
      lifter.toc_base = _WORKER_STATE.get("toc_base", 0)
      lifter.insn_patches = _WORKER_STATE.get("insn_patches", {})
+     lifter.resv_open_count = _WORKER_STATE.get("resv_open_count", False)
 +    lifter.setjmp_addrs = _WORKER_STATE.get("setjmp_addrs", set())
 +    lifter.longjmp_addrs = _WORKER_STATE.get("longjmp_addrs", set())
      results = []
      for start, end in bounds:
          blob = b""
-@@ -4974,7 +5021,8 @@ def _parallel_lift(lifter, func_bounds, segs, big_endian, jobs):
+@@ -4995,7 +5043,8 @@ def _parallel_lift(lifter, func_bounds, segs, big_endian, jobs):
                               lifter.hle_stub_nids, lifter.function_entries,
                               lifter.code_lo, lifter.code_hi, lifter.jump_tables,
                               getattr(lifter, "toc_base", 0),
--                             lifter.insn_patches))
-+                             lifter.insn_patches,
+-                             lifter.insn_patches, lifter.resv_open_count))
++                             lifter.insn_patches, lifter.resv_open_count,
 +                             lifter.setjmp_addrs, lifter.longjmp_addrs))
      try:
          for idx0, results, ct, bt in pool.imap_unordered(_worker_lift, tasks):
              results_by_idx[idx0] = results
-@@ -5066,6 +5114,12 @@ def main() -> None:
+@@ -5093,6 +5142,12 @@ def main() -> None:
                               "is emitted as `if (guard) {new} else {orig}`, guard "
                               "being an int the port defines. The input must hold "
                               "`orig` at `addr` or the lift stops.")
@@ -129,7 +129,7 @@ index 4d3c08a0..4f7e66f9 100644
      args = parser.parse_args()
  
      # Load firmware-import stubs (addr -> NID) up front; applied to func_bounds
-@@ -5520,6 +5574,8 @@ def main() -> None:
+@@ -5588,6 +5643,8 @@ def main() -> None:
          lifter.code_lo = min(s for s, _ in func_bounds)
          lifter.code_hi = max(e for _, e in func_bounds)
      lifter.hle_stub_nids = hle_stubs
@@ -137,7 +137,7 @@ index 4d3c08a0..4f7e66f9 100644
 +    lifter.longjmp_addrs = {int(a, 0) for a in args.longjmp.split(",") if a}
      lifter.function_entries = _func_entries
      lifter.jump_tables = jt_dispatchers
-     if args.insn_patches:
+     lifter.resv_open_count = args.resv_open_count
 diff --git a/tools/test_lifter_setjmp.py b/tools/test_lifter_setjmp.py
 new file mode 100644
 index 00000000..77c72ca8
@@ -225,5 +225,5 @@ index 00000000..77c72ca8
 +if __name__ == '__main__':
 +    main()
 -- 
-2.56.0
+2.43.0
 

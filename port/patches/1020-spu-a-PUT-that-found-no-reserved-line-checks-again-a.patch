@@ -1,4 +1,4 @@
-From e9cb152f18d65721b2b334ecb58edf0bb9242aaa Mon Sep 17 00:00:00 2001
+From de3ad89badf2cd99f7b58ce378d69c4dd062025b Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Fri, 30 Oct 2026 22:09:55 +0000
 Subject: [PATCH] spu: a PUT that found no reserved line checks again after its
@@ -21,10 +21,10 @@ reservation on the fast path and 158 on the full path; 0 on both now.
  2 files changed, 20 insertions(+)
 
 diff --git a/runtime/spu/spu_coherency.c b/runtime/spu/spu_coherency.c
-index 52ac3fe74dc75bfa00f49ae966f16f04bf212130..e7d1387c6bbb182d816324de579e752cb782f274 100644
+index 4ed60835..a8ffbb7b 100644
 --- a/runtime/spu/spu_coherency.c
 +++ b/runtime/spu/spu_coherency.c
-@@ -172,6 +172,14 @@ void spu_coh_reserve(spu_context* ctx, uint32_t ea)
+@@ -254,6 +254,14 @@ void spu_coh_reserve(spu_context* ctx, uint32_t ea)
          s_coh_bitmap[line >> 3] |= bit;
      if (!g_spu_coh_bits)
          g_spu_coh_bits = s_coh_bitmap;
@@ -38,12 +38,12 @@ index 52ac3fe74dc75bfa00f49ae966f16f04bf212130..e7d1387c6bbb182d816324de579e752c
 +    __atomic_thread_fence(__ATOMIC_SEQ_CST);
  
      if (!ctx) return;
-     for (unsigned i = 0; i < s_coh_n; i++)
+     spu_coh_live_begin(ctx, ea);   /* counted before the caller reads the line */
 diff --git a/runtime/spu/spu_dma.h b/runtime/spu/spu_dma.h
-index 9ece7e0488d64496e683e69e61d720aa6ded1033..0f1727c539eb8f541c233bee34418cb0d35e66a2 100644
+index 124047db..c6b52733 100644
 --- a/runtime/spu/spu_dma.h
 +++ b/runtime/spu/spu_dma.h
-@@ -263,7 +263,18 @@ static inline int mfc_do_transfer_fast(spu_context* spu, uint32_t lsa, uint64_t
+@@ -301,7 +301,18 @@ static inline int mfc_do_transfer_fast(spu_context* spu, uint32_t lsa, uint64_t
              }
              spu_lockline_unlock();
          } else {
@@ -62,7 +62,7 @@ index 9ece7e0488d64496e683e69e61d720aa6ded1033..0f1727c539eb8f541c233bee34418cb0
          }
          { extern void (*g_spu_put_hook)(uint32_t ea, uint32_t size);
            if (g_spu_put_hook) g_spu_put_hook((uint32_t)ea, size); }
-@@ -833,6 +844,7 @@ static inline int mfc_do_transfer(spu_context* spu, uint32_t lsa, uint64_t ea,
+@@ -898,6 +909,7 @@ static inline int mfc_do_transfer(spu_context* spu, uint32_t lsa, uint64_t ea,
              } else {
                  memcpy(ea_ptr, ls_ptr, size);
                  SPU_DMA_STATS(1, (uint32_t)ea, size);
@@ -71,5 +71,5 @@ index 9ece7e0488d64496e683e69e61d720aa6ded1033..0f1727c539eb8f541c233bee34418cb0
                      if (spu_coh_line_reserved(a)) {
                          spu_lockline_lock();
 -- 
-2.56.0
+2.43.0
 

@@ -140,7 +140,6 @@
 2062-draw-engine-a-converted-vertex-cache-a-repeated-draw-.patch
 2063-Vulkan-the-converted-vertex-cache-s-hooks-chunks-cach.patch
 3034-ppu-a-journal-of-one-thread-s-guest-stores-PS3RECOMP_.patch
-3037-PPU-register-each-reservation-context-once.patch
 2068-Vulkan-fill-for-frames-taller-than-16-9-and-a-forced-dis.patch
 2069-Vulkan-a-forced-aspect-holds-the-2D-screens-too-menus-.patch
 2076-Vulkan-a-depth-target-read-as-A8R8G8B8-carries-its-s.patch
@@ -201,3 +200,4 @@
 4024-sceNp-a-host-hook-gets-each-klicensee-sceNpDrmIsAvai.patch
 2118-Vulkan-a-new-texture-s-first-layout-barrier-goes-int.patch
 2119-rsx-engine-texture-new-stall-time-covers-the-whole-m.patch
+0009-tests-v0.20.0-s-new-host-tests-follow-the-port-s-patc.patch

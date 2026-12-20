@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f06e93f8ffe906b6a150a2a6ede03f2122b469af Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Mon, 23 Nov 2026 19:20:00 +0000
 Subject: [PATCH] MLAA: the log says "ran" only when the MLAA itself ran
@@ -22,10 +22,10 @@ reads more than zero or nonzero, so the frame is drawn as before.
  3 files changed, 19 insertions(+), 9 deletions(-)
 
 diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
-index 9dd18c0..d321682 100644
+index 11ce0925..f0deeae5 100644
 --- a/libs/video/cellGcmSys.c
 +++ b/libs/video/cellGcmSys.c
-@@ -1564,9 +1564,13 @@ static void nv0039_copy(const u32* r)
+@@ -1623,9 +1623,13 @@ static void nv0039_copy(const u32* r)
              if (!glow) { const char* e = getenv("PS3RECOMP_GLOW_GPU"); glow = e && *e ? (u32)strtoul(e, NULL, 0) : ~0u; if (!glow) glow = ~0u; }
              rsx_draw_engine_glow_source(RSX_LOCATION_MAIN, glow);
              const int ran = rsx_draw_engine_mlaa(loc_in, off_in, RSX_LOCATION_MAIN, mb);
@@ -42,12 +42,12 @@ index 9dd18c0..d321682 100644
          return;
      }
 diff --git a/libs/video/rsx_draw_engine.h b/libs/video/rsx_draw_engine.h
-index b445c96..ce1fdb3 100644
+index 8f29e6d7..0c66291b 100644
 --- a/libs/video/rsx_draw_engine.h
 +++ b/libs/video/rsx_draw_engine.h
-@@ -312,7 +312,9 @@ typedef struct rsx_draw_backend {
-                                      u32 x, u32 y, u32 w, u32 h);
- 
+@@ -334,7 +334,9 @@ typedef struct rsx_draw_backend {
+      * snapshot). */
+     u32  (*depth_snapshot_into)(void* user, u32 depth, u32 dst);
      /* Optional. Killzone HD's jm_post MLAA run in place on a colour target,
 -     * recorded in command order (vulkan/rsx_vk_mlaa.comp); 1 when it ran.
 +     * recorded in command order (vulkan/rsx_vk_mlaa.comp); nonzero when the
@@ -56,7 +56,7 @@ index b445c96..ce1fdb3 100644
       * field: a 640x360 colour target holding the title's motion field, or 0;
       * with one, its motion blur follows the MLAA (vulkan/rsx_vk_mb.comp). */
      int  (*mlaa)(void* user, u32 surface, u32 field);
-@@ -422,6 +424,9 @@ u32 rsx_draw_engine_surface_pitch(u32 location, u32 offset);
+@@ -444,6 +446,9 @@ u32 rsx_draw_engine_surface_pitch(u32 location, u32 offset);
  /* The backend's MLAA on the colour surface based exactly at location:offset; 1 when it ran.
   * field_offset (in field_location) != ~0u: the 640x360 surface there is the
   * motion field, and the motion blur follows (when the surface exists). */
@@ -67,7 +67,7 @@ index b445c96..ce1fdb3 100644
  /* Killzone HD's glow source for the next rsx_draw_engine_mlaa: the 640x360
   * colour surface at offset (in location), or none when offset is ~0u or no
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index eab9a32..993b11f 100644
+index eab9a326..993b11fb 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -4991,6 +4991,7 @@ static int vk_eng_mlaa(void* user, u32 surface, u32 field)

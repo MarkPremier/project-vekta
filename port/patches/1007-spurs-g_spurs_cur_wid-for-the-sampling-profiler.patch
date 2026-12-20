@@ -1,4 +1,4 @@
-From 7ae726bafd89b5fd5129abdda675cf957bda108a Mon Sep 17 00:00:00 2001
+From 8de4d82198371681c83073045f3c0972b5c75478 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 14 Oct 2026 22:59:06 -0300
 Subject: [PATCH] spurs: g_spurs_cur_wid for the sampling profiler
@@ -8,10 +8,10 @@ Subject: [PATCH] spurs: g_spurs_cur_wid for the sampling profiler
  1 file changed, 4 insertions(+)
 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index 8972011bb1060bce9959321e0259ccfc4a38ba46..a6f0d92c14b5a3f19880ff22bf8c644850111070 100644
+index 71611a55..cc7e6fe8 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
-@@ -2001,6 +2001,8 @@ static u32 spurs_idle_max(void)
+@@ -2126,6 +2126,8 @@ static u32 spurs_idle_max(void)
      }
      return (u32)s_max;
  }
@@ -20,9 +20,9 @@ index 8972011bb1060bce9959321e0259ccfc4a38ba46..a6f0d92c14b5a3f19880ff22bf8c6448
  
  /* One persistent worker for each configured virtual SPU. A waiting policy
   * occupies only its own slot; a later runnable producer can use another slot.
-@@ -2021,8 +2023,10 @@ static DWORD WINAPI spurs_pm_worker(LPVOID p)
-             SleepConditionVariableSRW(&si->wake, &si->lock, INFINITE, 0);
+@@ -2177,8 +2179,10 @@ static DWORD WINAPI spurs_pm_worker(LPVOID p)
          if (si->stopping && !slot->busy) break;
+         t_spurs_scheduler_write = 0;   /* the module's own writes are requests */
          ReleaseSRWLockExclusive(&si->lock);
 +        g_spurs_cur_wid = (int)slot->wid;   /* for a port's sampling profiler */
          spu_run_policy_module(slot->fn, slot->image_id, slot->pm, slot->pm_size,
@@ -32,5 +32,5 @@ index 8972011bb1060bce9959321e0259ccfc4a38ba46..a6f0d92c14b5a3f19880ff22bf8c6448
          unsigned polls = g_spurs_pm_polls;
          AcquireSRWLockExclusive(&si->lock);
 -- 
-2.56.0
+2.43.0
 

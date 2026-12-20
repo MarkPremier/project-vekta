@@ -1,27 +1,28 @@
-From 7d66e0447b162871e867e13c34f6d6fce4000ab7 Mon Sep 17 00:00:00 2001
+From b4bc2aa546335511ebe7d2fbd01dac9a7c48b3d9 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Thu, 15 Oct 2026 07:24:29 -0300
-Subject: [PATCH] rsx: GPU copy for a target sampled while drawn into;
- texture uploads recorded into the Vulkan batch; constants staged in host
- memory; PS3_TRACE timeline
+Subject: [PATCH] rsx: GPU copy for a target sampled while drawn into; texture
+ uploads recorded into the Vulkan batch; constants staged in host memory;
+ PS3_TRACE timeline
 
 PS3_TRACE writes Chrome trace JSON with spans in the usleep, SPURS, FIFO,
 texture and Vulkan paths. The engine's own-target read (colour correction)
 takes a GPU copy of the target (color_snapshot) instead of a readback and a
 re-decode; uploads stage in the batch ring instead of a buffer and a wait each.
-
 ---
  libs/spurs/cellSpurs.c          |  1 +
- libs/video/cellGcmSys.c         |  3 ++
- libs/video/rsx_draw_engine.c    | 25 +++++++++++
- libs/video/rsx_vulkan_backend.c |  5 ++-
- runtime/ps3_trace.c             | 97 +++++++++++++++++++++++++++++++++++++++++
- runtime/ps3_trace.h             | 24 ++++++++++
- runtime/syscalls/sys_timer.c    | 22 ++++++++--
+ libs/video/cellGcmSys.c         |  3 +
+ libs/video/rsx_draw_engine.c    | 25 +++++++++
+ libs/video/rsx_vulkan_backend.c |  5 +-
+ runtime/ps3_trace.c             | 97 +++++++++++++++++++++++++++++++++
+ runtime/ps3_trace.h             | 24 ++++++++
+ runtime/syscalls/sys_timer.c    | 22 +++++++-
  7 files changed, 173 insertions(+), 4 deletions(-)
+ create mode 100644 runtime/ps3_trace.c
+ create mode 100644 runtime/ps3_trace.h
 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index a6f0d92c14b5a3f19880ff22bf8c644850111070..61b357f5f88021af7ad70398ee75367f495a89c3 100644
+index cc7e6fe8..31e5d253 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
 @@ -10,6 +10,7 @@
@@ -33,7 +34,7 @@ index a6f0d92c14b5a3f19880ff22bf8c644850111070..61b357f5f88021af7ad70398ee75367f
  #include "../../runtime/ps3_log.h"
  #include "spu_workload.h"   /* SPU image -> lifted-entry dispatch (runtime/spu) */
 diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
-index cd92b3c7a0667c65b5cfa7160e0e4512760b356e..d10ba52a5f835363ead55c4d68e447c882dcdcf6 100644
+index 8b31eda0..5428202d 100644
 --- a/libs/video/cellGcmSys.c
 +++ b/libs/video/cellGcmSys.c
 @@ -8,6 +8,7 @@
@@ -44,20 +45,23 @@ index cd92b3c7a0667c65b5cfa7160e0e4512760b356e..d10ba52a5f835363ead55c4d68e447c8
  #include "rsx_live_draw.h"
  #include "rsx_draw_engine.h"
  #include "rsx_tiling.h"
-@@ -2221,9 +2222,11 @@ void cellGcm_rsx_process_fifo(void)
+@@ -2342,12 +2343,14 @@ void cellGcm_rsx_process_fifo(void)
      wprof_note_walker();
      g_gcm_drain_tid = GetCurrentThreadId();
      const uint64_t ft_t0 = PS3_FT_ON() ? ps3_ft_now() : 0;
 +    PS3_TRACE_BEGIN(_tr);
      AcquireSRWLockExclusive(&s_gcm_fifo_lock);
+     gcm_report_clock* rc = gcm_report_clock_get();
+     if (rc->scale < 1.0) gcm_report_clock_drain_begin(rc, get_timestamp_ns());
      gcm_rsx_process_fifo_unlocked();
+     if (rc->scale < 1.0) gcm_report_clock_drain_end(rc, get_timestamp_ns());
      ReleaseSRWLockExclusive(&s_gcm_fifo_lock);
 +    PS3_TRACE_END(_tr, "rsx_fifo", 0);
      if (ft_t0) {
          const uint64_t t1 = ps3_ft_now();
          if (t1 - ft_t0 >= ps3_ft_min_ns())
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index 6ef38a613a436f897c5b7ceb2a6947e836340460..a771a34d31efa4e019655f21a24118c58eff88c3 100644
+index 158242a3..cd0f4dfa 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -10,6 +10,7 @@
@@ -68,7 +72,7 @@ index 6ef38a613a436f897c5b7ceb2a6947e836340460..a771a34d31efa4e019655f21a24118c5
  #include "rsx_draw_engine.h"
  
  #include "rsx_fp_decompiler.h"
-@@ -1316,8 +1317,19 @@ static void eng_unvtc_3d_slice(u8* dst, const u8* src, u32 blocks, u32 d, u32 z,
+@@ -1442,8 +1443,19 @@ static void eng_unvtc_3d_slice(u8* dst, const u8* src, u32 blocks, u32 d, u32 z,
  /* One hash per cached texture per presented frame. Word-at-a-time FNV over
   * the whole span is deliberately cheap: this is a mutation detector, not a
   * content id (rsx_live_draw.c:2002-2026). */
@@ -88,7 +92,7 @@ index 6ef38a613a436f897c5b7ceb2a6947e836340460..a771a34d31efa4e019655f21a24118c5
  {
      /* in tiled main memory, every byte the texture's texels are stored in */
      if (rsx_tiling_active()) rsx_tiling_footprint(location, offset, span, &offset, &span);
-@@ -1390,9 +1402,22 @@ static int eng_staging_reserve(u32 bytes)
+@@ -1516,9 +1528,22 @@ static int eng_staging_reserve(u32 bytes)
   * the backend. Returns the backend handle, or 0. `into`, when nonzero, is an
   * existing 2D texture of exactly this key to rewrite instead of creating one
   * (rsx_draw_backend.texture_upload_ordered). */
@@ -112,7 +116,7 @@ index 6ef38a613a436f897c5b7ceb2a6947e836340460..a771a34d31efa4e019655f21a24118c5
      rsx_tex_level lv[RSX_MAX_TEXTURE_LEVELS];
      const u32 nlv = rsx_texture_mip_chain(fmt, w, h, levels, pitch, lv);
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index 94fd7bf70f61e2c03b09eda49778d908fe052795..43814d5ef766b835d39385f4b6b6916a187792b7 100644
+index 94fd7bf7..43814d5e 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -42,6 +42,7 @@
@@ -136,7 +140,7 @@ index 94fd7bf70f61e2c03b09eda49778d908fe052795..43814d5ef766b835d39385f4b6b6916a
  
 diff --git a/runtime/ps3_trace.c b/runtime/ps3_trace.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e3e0f8312684681af6f7782e9530531f660324bc
+index 00000000..e3e0f831
 --- /dev/null
 +++ b/runtime/ps3_trace.c
 @@ -0,0 +1,97 @@
@@ -239,7 +243,7 @@ index 0000000000000000000000000000000000000000..e3e0f8312684681af6f7782e9530531f
 +#endif
 diff --git a/runtime/ps3_trace.h b/runtime/ps3_trace.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9d72f99f9d53caf275d95182d2016816369d821
+index 00000000..c9d72f99
 --- /dev/null
 +++ b/runtime/ps3_trace.h
 @@ -0,0 +1,24 @@
@@ -268,7 +272,7 @@ index 0000000000000000000000000000000000000000..c9d72f99f9d53caf275d95182d201681
 +#endif
 +#endif
 diff --git a/runtime/syscalls/sys_timer.c b/runtime/syscalls/sys_timer.c
-index b8ac713372719c3832aeb83fe9c6ff0a5b99c23e..a72d6c4d54d947d94eac6504133f75618423d632 100644
+index 6a11e7b6..eeacee48 100644
 --- a/runtime/syscalls/sys_timer.c
 +++ b/runtime/syscalls/sys_timer.c
 @@ -5,6 +5,7 @@
@@ -279,7 +283,7 @@ index b8ac713372719c3832aeb83fe9c6ff0a5b99c23e..a72d6c4d54d947d94eac6504133f7561
  #include "sys_timer.h"
  #include "sys_ppu_thread.h"   /* ppu_thread_note_block */
  #include <time.h>
-@@ -134,6 +135,11 @@ static void write_be64(uint32_t addr, uint64_t val)
+@@ -161,6 +162,11 @@ static void write_be64(uint32_t addr, uint64_t val)
   *
   * r3 = microseconds
   * -----------------------------------------------------------------------*/
@@ -291,7 +295,7 @@ index b8ac713372719c3832aeb83fe9c6ff0a5b99c23e..a72d6c4d54d947d94eac6504133f7561
  int64_t sys_timer_usleep(ppu_context* ctx)
  {
      uint64_t usec = LV2_ARG_U64(ctx, 0);
-@@ -176,7 +182,7 @@ int64_t sys_timer_usleep(ppu_context* ctx)
+@@ -203,7 +209,7 @@ int64_t sys_timer_usleep(ppu_context* ctx)
              pt_tid[pt_used] = (uint32_t)ctx->thread_id;
              pt_used++;
          }
@@ -300,7 +304,7 @@ index b8ac713372719c3832aeb83fe9c6ff0a5b99c23e..a72d6c4d54d947d94eac6504133f7561
          { extern unsigned long long ps3_qpc_us(void);
            unsigned long long now = ps3_qpc_us();
            if (!pt_win) pt_win = now;
-@@ -187,13 +193,14 @@ int64_t sys_timer_usleep(ppu_context* ctx)
+@@ -214,13 +220,14 @@ int64_t sys_timer_usleep(ppu_context* ctx)
                for (int j = 0; j < pt_used; j++)
                  if (pt_n[j] && (best < 0 || pt_n[j] > pt_n[best])) best = j;
                if (best < 0) break;
@@ -317,7 +321,7 @@ index b8ac713372719c3832aeb83fe9c6ff0a5b99c23e..a72d6c4d54d947d94eac6504133f7561
              pt_win = now;
            } } } }
  
-@@ -288,7 +295,16 @@ int64_t sys_timer_usleep(ppu_context* ctx)
+@@ -366,7 +373,16 @@ int64_t sys_timer_usleep(ppu_context* ctx)
          struct timespec ts;
          ts.tv_sec  = (time_t)(usec / 1000000);
          ts.tv_nsec = (long)((usec % 1000000) * 1000);
@@ -335,5 +339,5 @@ index b8ac713372719c3832aeb83fe9c6ff0a5b99c23e..a72d6c4d54d947d94eac6504133f7561
  #endif
  
 -- 
-2.56.0
+2.43.0
 

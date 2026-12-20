@@ -1,32 +1,31 @@
-From 64a588060676c47c116784cc366fbeae0504b501 Mon Sep 17 00:00:00 2001
+From 4ad8d16c717a62f4bdb1356c87a2c71ea0c4caa8 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 27 Oct 2026 18:42:47 -0300
-Subject: [PATCH] ppu_lifter: PPU_STORE_SNAP takes the store diagnostics
- and the bitmap per function; plain accesses on x86
+Subject: [PATCH] ppu_lifter: PPU_STORE_SNAP takes the store diagnostics and
+ the bitmap per function; plain accesses on x86
 
 With PPU_STORE_SNAP (a port's build choice) the barrier watch, the null sweep and the reservation bitmap pointer are read with the rest of the memory model at function entry, not reloaded after every store; on x86 the inline loads and stores are plain accesses (aligned ones are single-copy atomic there anyway). KZ1 HD Level 7 with PGO: 116 -> 120 -> 124 fps (v0.14.0 base: ~135).
-
 ---
  tools/ppu_lifter.py | 56 +++++++++++++++++++++++++++++++++------------
  1 file changed, 42 insertions(+), 14 deletions(-)
 
 diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
-index 2de0da82..06d2ec10 100644
+index 86eaf356..9bbe6cec 100644
 --- a/tools/ppu_lifter.py
 +++ b/tools/ppu_lifter.py
-@@ -193,7 +193,7 @@ extern const unsigned char* g_spu_coh_bits;   /* SPU-reserved lines, NULL until
-  * one compare. The range is the old checks' or narrower. The one address
-  * they also turned away, the gcm ref-poll word, is only special to vm_read32,
-  * so only the 32-bit load still tests it. */
--typedef struct ppu_mm { uint8_t* vb; int64_t ld_span, st_span; uint32_t poll; } ppu_mm;
-+typedef struct ppu_mm { uint8_t* vb; int64_t ld_span, st_span; uint32_t poll; const unsigned char* bits; } ppu_mm;
+@@ -197,7 +197,7 @@ extern const unsigned char* g_spu_coh_bits;   /* SPU-reserved lines, NULL until
+  * word, special only to vm_write32 (a store there can wake the FIFO walker,
+  * as the hardware sees put whoever writes it), so only the 32-bit store tests
+  * that. */
+-typedef struct ppu_mm { uint8_t* vb; int64_t ld_span, st_span; uint32_t poll, put; } ppu_mm;
++typedef struct ppu_mm { uint8_t* vb; int64_t ld_span, st_span; uint32_t poll, put; const unsigned char* bits; } ppu_mm;
  static inline __attribute__((always_inline)) ppu_mm ppu_mm_take(void)
  {
      const uint32_t hi = (ppu_vm_size != 0 && ppu_vm_size < 0xE0000000u) ? ppu_vm_size : 0xE0000000u;
-@@ -203,6 +203,17 @@ static inline __attribute__((always_inline)) ppu_mm ppu_mm_take(void)
-     m.ld_span = vm_inline_ok ? span : 0;
+@@ -208,6 +208,17 @@ static inline __attribute__((always_inline)) ppu_mm ppu_mm_take(void)
      m.st_span = (vm_inline_ok && vm_inline_st_ok) ? span : 0;
      m.poll = ppu_hle_inject_base + 0x2008u;   /* the gcm ref-poll word: vm_read32 */
+     m.put  = ppu_hle_inject_base + 0x2000u;   /* the gcm put word: vm_write32 */
 +#ifdef PPU_STORE_SNAP
 +    /* PPU_STORE_SNAP (a port's build choice): the store diagnostics and the
 +     * reservation bitmap are taken with the rest at entry instead of being
@@ -41,7 +40,7 @@ index 2de0da82..06d2ec10 100644
      return m;
  }
  /* [ea, ea + n) inside [0x10000, 0x10000 + span). Below 0x10000 the 32-bit
-@@ -218,6 +229,11 @@ static inline __attribute__((always_inline)) int vm_mm_ok(const ppu_mm* m, uint3
+@@ -223,6 +234,11 @@ static inline __attribute__((always_inline)) int vm_mm_ok(const ppu_mm* m, uint3
  }
  static inline __attribute__((always_inline)) int vm_mm_st_ok(const ppu_mm* m, uint32_t ea, uint32_t n)
  {
@@ -53,7 +52,7 @@ index 2de0da82..06d2ec10 100644
      if (!__builtin_expect(vm_mm_in(m->st_span, ea, n), 1) ||
          __builtin_expect((g_barrier_sync_watch | g_null_sweep_hi) != 0, 0))
          return 0;
-@@ -225,6 +241,19 @@ static inline __attribute__((always_inline)) int vm_mm_st_ok(const ppu_mm* m, ui
+@@ -230,6 +246,19 @@ static inline __attribute__((always_inline)) int vm_mm_st_ok(const ppu_mm* m, ui
      if (bits) { const uint32_t line = ea >> 7; if ((bits[line >> 3] >> (line & 7)) & 1u) return 0; }
      return 1;
  }
@@ -73,7 +72,7 @@ index 2de0da82..06d2ec10 100644
  static inline __attribute__((always_inline)) uint8_t vm_read8_mm(const ppu_mm* m, uint64_t a)
  {
      const uint32_t ea = (uint32_t)a;
-@@ -236,8 +265,7 @@ static inline __attribute__((always_inline)) uint16_t vm_read16_mm(const ppu_mm*
+@@ -241,8 +270,7 @@ static inline __attribute__((always_inline)) uint16_t vm_read16_mm(const ppu_mm*
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_ok(m, ea, 2), 1)) {   /* aligned: single-copy atomic, as on Cell */
          uint16_t v;
@@ -83,7 +82,7 @@ index 2de0da82..06d2ec10 100644
          return __builtin_bswap16(v); }
      return vm_read16(a);
  }
-@@ -246,8 +274,7 @@ static inline __attribute__((always_inline)) uint32_t vm_read32_mm(const ppu_mm*
+@@ -251,8 +279,7 @@ static inline __attribute__((always_inline)) uint32_t vm_read32_mm(const ppu_mm*
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_ok(m, ea, 4), 1) && __builtin_expect(ea != m->poll, 1)) {   /* aligned: single-copy atomic, as on Cell */
          uint32_t v;
@@ -93,7 +92,7 @@ index 2de0da82..06d2ec10 100644
          return __builtin_bswap32(v); }
      return vm_read32(a);
  }
-@@ -256,8 +283,7 @@ static inline __attribute__((always_inline)) uint64_t vm_read64_mm(const ppu_mm*
+@@ -261,8 +288,7 @@ static inline __attribute__((always_inline)) uint64_t vm_read64_mm(const ppu_mm*
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_ok(m, ea, 8), 1)) {   /* aligned: single-copy atomic, as on Cell */
          uint64_t v;
@@ -103,7 +102,7 @@ index 2de0da82..06d2ec10 100644
          return __builtin_bswap64(v); }
      return vm_read64(a);
  }
-@@ -272,8 +298,7 @@ static inline __attribute__((always_inline)) void vm_write16_mm(const ppu_mm* m,
+@@ -277,8 +303,7 @@ static inline __attribute__((always_inline)) void vm_write16_mm(const ppu_mm* m,
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_st_ok(m, ea, 2), 1)) {   /* aligned: single-copy atomic, as on Cell */
          const uint16_t be = __builtin_bswap16(v);
@@ -113,9 +112,9 @@ index 2de0da82..06d2ec10 100644
          return; }
      vm_write16(a, v);
  }
-@@ -282,8 +307,7 @@ static inline __attribute__((always_inline)) void vm_write32_mm(const ppu_mm* m,
+@@ -287,8 +312,7 @@ static inline __attribute__((always_inline)) void vm_write32_mm(const ppu_mm* m,
      const uint32_t ea = (uint32_t)a;
-     if (__builtin_expect(vm_mm_st_ok(m, ea, 4), 1)) {
+     if (__builtin_expect(vm_mm_st_ok(m, ea, 4), 1) && __builtin_expect(ea != m->put, 1)) {
          const uint32_t be = __builtin_bswap32(v);
 -        if (!(ea & 3u)) __atomic_store_n((uint32_t*)(m->vb + ea), be, __ATOMIC_RELAXED);
 -        else memcpy(m->vb + ea, &be, 4);
@@ -123,7 +122,7 @@ index 2de0da82..06d2ec10 100644
          return; }
      vm_write32(a, v);
  }
-@@ -292,8 +316,7 @@ static inline __attribute__((always_inline)) void vm_write64_mm(const ppu_mm* m,
+@@ -297,8 +321,7 @@ static inline __attribute__((always_inline)) void vm_write64_mm(const ppu_mm* m,
      const uint32_t ea = (uint32_t)a;
      if (__builtin_expect(vm_mm_st_ok(m, ea, 8), 1)) {
          const uint64_t be = __builtin_bswap64(v);
@@ -133,7 +132,7 @@ index 2de0da82..06d2ec10 100644
          return; }
      vm_write64(a, v);
  }
-@@ -662,9 +685,14 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
+@@ -667,9 +690,14 @@ extern "C" PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);
  #define vm_write16_stk(a, v) vm_write_stk_mm(&_mm, a, (uint16_t)(v), 2, vm_write16)
  #define vm_write32_stk(a, v) vm_write_stk_mm(&_mm, a, (uint32_t)(v), 4, vm_write32)
  #define vm_write64_stk(a, v) vm_write_stk_mm(&_mm, a, (uint64_t)(v), 8, vm_write64)
@@ -150,5 +149,5 @@ index 2de0da82..06d2ec10 100644
              else if (n == 2) { const uint16_t be_ = __builtin_bswap16((uint16_t)(v)); memcpy((m)->vb + ea_, &be_, 2); } \
              else if (n == 4) { const uint32_t be_ = __builtin_bswap32((uint32_t)(v)); memcpy((m)->vb + ea_, &be_, 4); } \
 -- 
-2.56.0
+2.43.0
 

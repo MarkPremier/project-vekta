@@ -1,0 +1,266 @@
+From 0cbe74182d55f7da011e554a2bd1b0cd396aab21 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Thu, 17 Dec 2026 18:00:00 -0300
+Subject: [PATCH] tests: v0.20.0's new host tests follow the port's patches
+
+ps3recomp master e85647a3 (v0.20.0) brought new host tests, and a few
+changes the port's own tests meet. On the patched tree they failed where a
+unit they compile calls something a port patch added, or where the port
+changed on purpose what they read:
+
+- test_rsx_texture_decode, test_sys_fs_cellfs_bridge: rsx_draw_engine.c and
+  sys_fs.c call the guest write tracking (patch 3031); the fixtures link
+  runtime/memory/vm_wtrack.c (off unless PS3RECOMP_WTRACK=1), and the
+  texture decode fixture runtime/ps3_trace.c too, as
+  test_rsx_immediate_vertices does (patches 0004, 0005).
+- test_spurs_pm_hop, test_spurs_ready_count, test_spurs_teardown,
+  test_usleep_yield: cellSpurs.c and sys_timer.c call the tracing spans
+  (patches 3021, 3029); they link runtime/ps3_trace.c (off unless PS3_TRACE).
+- test_ppu_hle_toc, test_ppu_hle_fast_toc: ppu_prof_stamp_host (patch
+  3014), stubbed as test_sail_boot_callback does.
+- test_spu_put_watch: g_spu_dma_hook (patch 1012), as
+  test_mfc_resume_elements. The four new SPU interpreter fixtures
+  (double arithmetic, mpyui, rothmi, xorbi): spu_wrch is a function-like
+  macro outside spu_channels.c (patch 1004), so the stub parenthesises the
+  name, as spu_interp_selftest.c.
+- test_ppu_function_splice: the port's lifter writes each function as
+  func_X(ppu_context* PPU_CTX_RESTRICT ctx) (patch 3030), so
+  tools/ppu_function_splice.py accepts that form too.
+- The port's own GCM fixtures test_gcm_flip_queue (patch 2040) and
+  test_gcm_park_in_packet (patch 2103) stub ps3_system_time_us, which
+  cellGcmSys.c now calls (upstream 9d6f012a), as upstream's fixtures do;
+  test_gcm_flip_queue expects the buffer id from cellGcmSetPrepareFlip,
+  which upstream 104c1241 made it return.
+
+test_ppu_put_store_kick needed no change here: patch 3018 sends a store to
+the gcm put word down vm_write32's slow path, so upstream's put hook sees it.
+---
+ libs/video/tests/test_gcm_park_in_packet.c                 | 1 +
+ runtime/spu/tests/test_spu_interpreter_double_arithmetic.c | 2 +-
+ runtime/spu/tests/test_spu_interpreter_mpyui.c             | 2 +-
+ runtime/spu/tests/test_spu_interpreter_rothmi.c            | 2 +-
+ runtime/spu/tests/test_spu_interpreter_xorbi.c             | 2 +-
+ runtime/spu/tests/test_spu_put_watch.c                     | 1 +
+ tests/test_gcm_flip_queue.c                                | 3 ++-
+ tests/test_ppu_hle_fast_toc.cpp                            | 1 +
+ tests/test_ppu_hle_toc.cpp                                 | 1 +
+ tools/ppu_function_splice.py                               | 2 +-
+ tools/test_rsx_texture_decode.py                           | 3 ++-
+ tools/test_spurs_pm_hop.py                                 | 2 +-
+ tools/test_spurs_ready_count.py                            | 2 +-
+ tools/test_spurs_teardown.py                               | 2 +-
+ tools/test_sys_fs_cellfs_bridge.py                         | 2 +-
+ tools/test_usleep_yield.py                                 | 2 +-
+ 16 files changed, 18 insertions(+), 12 deletions(-)
+
+diff --git a/libs/video/tests/test_gcm_park_in_packet.c b/libs/video/tests/test_gcm_park_in_packet.c
+index ff57ca02..2c186e2e 100644
+--- a/libs/video/tests/test_gcm_park_in_packet.c
++++ b/libs/video/tests/test_gcm_park_in_packet.c
+@@ -24,6 +24,7 @@
+ #include "../cellGcmSys.c"
+ #include "../rsx_tiling.c"
+ #include "port_links.h"
++uint64_t ps3_system_time_us(void) { return 0; }   /* sys_timer.c (upstream 9d6f012a) */
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <unistd.h>
+diff --git a/runtime/spu/tests/test_spu_interpreter_double_arithmetic.c b/runtime/spu/tests/test_spu_interpreter_double_arithmetic.c
+index 01c7d52b..b8fbaf01 100644
+--- a/runtime/spu/tests/test_spu_interpreter_double_arithmetic.c
++++ b/runtime/spu/tests/test_spu_interpreter_double_arithmetic.c
+@@ -9,7 +9,7 @@
+ 
+ /* CPU-only instructions never reach these external channel/diagnostic hooks. */
+ u128 spu_rdch(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+-void spu_wrch(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
++void (spu_wrch)(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
+ uint32_t spu_rchcnt(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+ int g_spu_ls_watch_n, g_spu_ls_probe, g_wws_read_probe, g_wws_code_probe, g_spu_smc_watch;
+ spu_lifted_fn spu_lifted_lookup(const spu_context* c, uint32_t a) { (void)c; (void)a; abort(); }
+diff --git a/runtime/spu/tests/test_spu_interpreter_mpyui.c b/runtime/spu/tests/test_spu_interpreter_mpyui.c
+index 19e33fdb..5776a767 100644
+--- a/runtime/spu/tests/test_spu_interpreter_mpyui.c
++++ b/runtime/spu/tests/test_spu_interpreter_mpyui.c
+@@ -9,7 +9,7 @@
+ 
+ /* CPU-only instructions never reach these external channel/diagnostic hooks. */
+ u128 spu_rdch(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+-void spu_wrch(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
++void (spu_wrch)(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
+ uint32_t spu_rchcnt(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+ int g_spu_ls_watch_n, g_spu_ls_probe, g_wws_read_probe, g_wws_code_probe, g_spu_smc_watch;
+ spu_lifted_fn spu_lifted_lookup(const spu_context* c, uint32_t a) { (void)c; (void)a; abort(); }
+diff --git a/runtime/spu/tests/test_spu_interpreter_rothmi.c b/runtime/spu/tests/test_spu_interpreter_rothmi.c
+index ed06e735..f26280de 100644
+--- a/runtime/spu/tests/test_spu_interpreter_rothmi.c
++++ b/runtime/spu/tests/test_spu_interpreter_rothmi.c
+@@ -9,7 +9,7 @@
+ 
+ /* CPU-only instructions never reach these external channel/diagnostic hooks. */
+ u128 spu_rdch(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+-void spu_wrch(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
++void (spu_wrch)(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
+ uint32_t spu_rchcnt(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+ int g_spu_ls_watch_n, g_spu_ls_probe, g_wws_read_probe, g_wws_code_probe, g_spu_smc_watch;
+ spu_lifted_fn spu_lifted_lookup(const spu_context* c, uint32_t a) { (void)c; (void)a; abort(); }
+diff --git a/runtime/spu/tests/test_spu_interpreter_xorbi.c b/runtime/spu/tests/test_spu_interpreter_xorbi.c
+index a4273f42..9a173876 100644
+--- a/runtime/spu/tests/test_spu_interpreter_xorbi.c
++++ b/runtime/spu/tests/test_spu_interpreter_xorbi.c
+@@ -9,7 +9,7 @@
+ 
+ /* CPU-only instructions never reach these external channel/diagnostic hooks. */
+ u128 spu_rdch(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+-void spu_wrch(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
++void (spu_wrch)(spu_context* c, uint32_t ch, u128 v) { (void)c; (void)ch; (void)v; abort(); }
+ uint32_t spu_rchcnt(spu_context* c, uint32_t ch) { (void)c; (void)ch; abort(); }
+ int g_spu_ls_watch_n, g_spu_ls_probe, g_wws_read_probe, g_wws_code_probe, g_spu_smc_watch;
+ spu_lifted_fn spu_lifted_lookup(const spu_context* c, uint32_t a) { (void)c; (void)a; abort(); }
+diff --git a/runtime/spu/tests/test_spu_put_watch.c b/runtime/spu/tests/test_spu_put_watch.c
+index de299bc3..0bb4e821 100644
+--- a/runtime/spu/tests/test_spu_put_watch.c
++++ b/runtime/spu/tests/test_spu_put_watch.c
+@@ -17,6 +17,7 @@ int g_cri_video_dma;
+ uint32_t g_spu_image_src_ea, g_spu_image_ls_start, g_spu_image_span;
+ uint32_t g_barrier_sync_watch;
+ void (*g_spu_put_hook)(uint32_t, uint32_t);
++void (*g_spu_dma_hook)(spu_context*, uint32_t, uint32_t, uint32_t, int);   /* the port's transfer hook (patch 1012) */
+ void* volatile g_sn_defer_ctx;
+ volatile unsigned g_sn_defer;
+ unsigned long long ps3_ms_now(void) { return 0; }
+diff --git a/tests/test_gcm_flip_queue.c b/tests/test_gcm_flip_queue.c
+index 44502cbf..7fe4414e 100644
+--- a/tests/test_gcm_flip_queue.c
++++ b/tests/test_gcm_flip_queue.c
+@@ -2,6 +2,7 @@
+  * PS3_GCM_MAX_QUEUED_FLIPS waits on (written - lost - reached) must not drift
+  * when a flip is done at once instead of queued as a FIFO marker. */
+ #include "../libs/video/cellGcmSys.c"
++uint64_t ps3_system_time_us(void) { return 0; }   /* sys_timer.c (upstream 9d6f012a) */
+ #include <assert.h>
+ 
+ uint8_t* vm_base;
+@@ -35,7 +36,7 @@ int main(void) {
+      * with no command buffer to put the marker in. Each used to leave the count
+      * one lower for good. */
+     assert(cellGcmSetFlipCommand(0) == CELL_OK && ahead() == 0);
+-    assert(cellGcmSetPrepareFlip(NULL, 1) == CELL_OK && ahead() == 0);
++    assert(cellGcmSetPrepareFlip(NULL, 1) == 1 && ahead() == 0);   /* the buffer id (upstream 104c1241) */
+     assert(_cellGcmSetFlipCommand(NULL, 0) == CELL_OK && ahead() == 0);
+     assert(cellGcm_flip_request_count() == 3);
+     /* Queued into a mapped command buffer: one ahead until the drain reaches it. */
+diff --git a/tests/test_ppu_hle_fast_toc.cpp b/tests/test_ppu_hle_fast_toc.cpp
+index 765ccc85..8646be1a 100644
+--- a/tests/test_ppu_hle_fast_toc.cpp
++++ b/tests/test_ppu_hle_fast_toc.cpp
+@@ -26,6 +26,7 @@ void ps3_indirect_call(ppu_context*) { std::abort(); }
+ uint64_t ppu_guest_call(uint32_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                         uint64_t, uint64_t) { std::abort(); }
+ void ppu_prof_stamp(void*, unsigned) {}
++void ppu_prof_stamp_host(void*, void*) {}   /* the port's profiler stamps (patch 3014) */
+ void ppu_gcm_pump() {}
+ uint32_t ppu_prof_resolve_host(void*) { return 0; }
+ void ps3_msf(const char*, ...) {}
+diff --git a/tests/test_ppu_hle_toc.cpp b/tests/test_ppu_hle_toc.cpp
+index 0c47c0e0..37c7a567 100644
+--- a/tests/test_ppu_hle_toc.cpp
++++ b/tests/test_ppu_hle_toc.cpp
+@@ -19,6 +19,7 @@ uint32_t prx_resolve_export(uint32_t) { return 0; }
+ void ps3_indirect_call(ppu_context*) { std::abort(); }
+ uint64_t ppu_guest_call(uint32_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t) { std::abort(); }
+ void ppu_prof_stamp(void*,unsigned) {}
++void ppu_prof_stamp_host(void*,void*) {}   /* the port's profiler stamps (patch 3014) */
+ void ppu_gcm_pump() {}
+ uint32_t ppu_prof_resolve_host(void*) { return 0; }
+ void ps3_msf(const char*,...) {}
+diff --git a/tools/ppu_function_splice.py b/tools/ppu_function_splice.py
+index 380747d7..a6dcca38 100644
+--- a/tools/ppu_function_splice.py
++++ b/tools/ppu_function_splice.py
+@@ -40,7 +40,7 @@ import shutil
+ import sys
+ from pathlib import Path
+ 
+-FUNC = re.compile(r'^void (?:__attribute__\(\(weak\)\) )?([A-Za-z_]\w*)\(ppu_context\* ctx\) \{\n.*?^\}\n',
++FUNC = re.compile(r'^void (?:__attribute__\(\(weak\)\) )?([A-Za-z_]\w*)\(ppu_context\* (?:PPU_CTX_RESTRICT )?ctx\) \{\n.*?^\}\n',
+                   re.M | re.S)
+ ENTRY = re.compile(r'^    \{ 0x[0-9A-F]+ULL, ([A-Za-z_]\w*), "[^"]*" \},\n', re.M)
+ SENTINEL = '    { 0, NULL, NULL }\n'
+diff --git a/tools/test_rsx_texture_decode.py b/tools/test_rsx_texture_decode.py
+index faf4b05a..4588be60 100644
+--- a/tools/test_rsx_texture_decode.py
++++ b/tools/test_rsx_texture_decode.py
+@@ -19,7 +19,8 @@ def main():
+     root = Path(__file__).resolve().parents[1]
+     sources = ["tests/test_rsx_texture_decode.c", "rsx_draw_engine.c",
+                "rsx_dispatch.c", "rsx_vertex_compact.c", "rsx_texture_layout.c",
+-               "rsx_vp_decompiler.c", "rsx_fp_decompiler.c"]
++               "rsx_vp_decompiler.c", "rsx_fp_decompiler.c", "../../runtime/ps3_trace.c",
++               "../../runtime/memory/vm_wtrack.c"]
+     with tempfile.TemporaryDirectory(prefix="rsx-texture-decode-") as directory:
+         binary = Path(directory) / "test_rsx_texture_decode"
+         command = [os.environ.get("CC", "cc"), "-O2", "-std=gnu17",
+diff --git a/tools/test_spurs_pm_hop.py b/tools/test_spurs_pm_hop.py
+index ea6e104c..4fe48286 100644
+--- a/tools/test_spurs_pm_hop.py
++++ b/tools/test_spurs_pm_hop.py
+@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='spurs-pm-hop-') as tmp:
+                     '-I' + str(root / 'include'), '-I' + str(root / 'runtime/spu'), '-I' + str(root / 'runtime/platform'),
+                     str(root / 'tests/bench_spurs_pm_hop.c'),
+                     *[str(root / 'runtime/spu' / f'{u}.c') for u in units],
+-                    str(root / 'runtime/platform/win32_compat.c'), '-pthread', '-lm', '-o', str(out)], check=True)
++                    str(root / 'runtime/platform/win32_compat.c'), str(root / 'runtime/ps3_trace.c'), '-pthread', '-lm', '-o', str(out)], check=True)
+     base = {k: v for k, v in os.environ.items() if not k.startswith(('PS3RECOMP_', 'PS3_', 'SPU_', 'SPURS_'))}
+     failed = []
+     for lanes in (1, 6):
+diff --git a/tools/test_spurs_ready_count.py b/tools/test_spurs_ready_count.py
+index e2b400b1..5b02c9f5 100755
+--- a/tools/test_spurs_ready_count.py
++++ b/tools/test_spurs_ready_count.py
+@@ -16,5 +16,5 @@ with tempfile.TemporaryDirectory(prefix='spurs-ready-count-') as tmp:
+         '-I'+str(r/'include'),'-I'+str(r/'runtime/spu'),'-I'+str(r/'runtime/platform'),
+         str(r/'tests/test_spurs_ready_count.c'),
+         *[str(r/'runtime/spu'/f'{u}.c') for u in units],
+-        str(r/'runtime/platform/win32_compat.c'),'-pthread','-lm','-o',str(out)],check=True)
++        str(r/'runtime/platform/win32_compat.c'),str(r/'runtime/ps3_trace.c'),'-pthread','-lm','-o',str(out)],check=True)
+     subprocess.run([str(out)],check=True,timeout=15)
+diff --git a/tools/test_spurs_teardown.py b/tools/test_spurs_teardown.py
+index d015b4a6..06d5acb5 100644
+--- a/tools/test_spurs_teardown.py
++++ b/tools/test_spurs_teardown.py
+@@ -18,5 +18,5 @@ with tempfile.TemporaryDirectory(prefix='spurs-teardown-') as tmp:
+         '-I' + str(r / 'include'), '-I' + str(r / 'runtime/spu'), '-I' + str(r / 'runtime/platform'),
+         str(r / 'tests/test_spurs_teardown.c'),
+         *[str(r / 'runtime/spu' / f'{u}.c') for u in units],
+-        str(r / 'runtime/platform/win32_compat.c'), '-pthread', '-lm', '-o', str(out)], check=True)
++        str(r / 'runtime/platform/win32_compat.c'), str(r / 'runtime/ps3_trace.c'), '-pthread', '-lm', '-o', str(out)], check=True)
+     subprocess.run([str(out)], check=True, timeout=30)
+diff --git a/tools/test_sys_fs_cellfs_bridge.py b/tools/test_sys_fs_cellfs_bridge.py
+index 3e51e93d..058a705e 100644
+--- a/tools/test_sys_fs_cellfs_bridge.py
++++ b/tools/test_sys_fs_cellfs_bridge.py
+@@ -130,6 +130,6 @@ with tempfile.TemporaryDirectory(prefix='sysfs-bridge-') as name:
+     linker = (['-Wl,-dead_strip'] if platform.system() == 'Darwin'
+               else ['-Wl,--gc-sections'])
+     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu17', *common,
+-                    str(fixture), str(obj), *linker, '-o', str(binary)],
++                    str(fixture), str(obj), str(ROOT / 'runtime/memory/vm_wtrack.c'), *linker, '-o', str(binary)],
+                    check=True)
+     subprocess.run([str(binary)], check=True, timeout=10, cwd=tmp)
+diff --git a/tools/test_usleep_yield.py b/tools/test_usleep_yield.py
+index c6914d43..78aa7693 100644
+--- a/tools/test_usleep_yield.py
++++ b/tools/test_usleep_yield.py
+@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='ps3-usleep-yield-') as tmp:
+     linker = '-Wl,-dead_strip' if platform.system() == 'Darwin' else '-Wl,--gc-sections'
+     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu17', '-O1', '-UNDEBUG',
+                     '-ffunction-sections', '-fdata-sections', linker, '-pthread',
+-                    '-I' + str(root / 'include'), str(root / 'tests/test_usleep_yield.c'),
++                    '-I' + str(root / 'include'), str(root / 'tests/test_usleep_yield.c'), str(root / 'runtime/ps3_trace.c'),
+                     '-o', str(binary)], check=True)
+     env = {k: v for k, v in os.environ.items() if k != 'PS3RECOMP_USLEEP_SPIN_US'}
+     subprocess.run([str(binary), 'off'], env=env, check=True, timeout=60)
+-- 
+2.43.0
+

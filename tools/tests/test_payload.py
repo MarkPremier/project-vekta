@@ -106,6 +106,8 @@ with tempfile.TemporaryDirectory() as tmp:
           and "work/ps3recomp-patched/libs/filesystem/edat_keyless.c" in paths,
           "the EDAT reader and the SDATA decryptor are left out, the keyless reader of patch 4023 is in")
     check(not any("test_edat_guest_klicensee" in p for p in paths), "upstream's test of the EDAT reader goes with it")
+    check("work/ps3recomp-patched/tools/test_check_public_tree.py" not in paths,
+          "upstream's tree-guard test (an example user path) is left out")
     keyed = [p for p, src in files.items() if ap.KEY_RULE.search(pathlib.Path(src).read_bytes())]
     check(not keyed, f"no file of the payload holds a key-like constant (patch 4023): {keyed}")
     check(not any("/lib/linux/" in p or "/amiga/" in p for p in paths), "clang's Linux runtimes and zlib's Amiga "

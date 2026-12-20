@@ -1,9 +1,8 @@
-From 88727c0e5283b10f4a88a008ef4f49dc7f9c6829 Mon Sep 17 00:00:00 2001
+From 27a94b618b06b47d2629bb3c59ba5fdddd77827a Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 28 Oct 2026 16:33:35 -0300
-Subject: [PATCH] SPURS: cellSpursRequestIdleSpu writes the idle-SPU
- count; PS3_SPURS_WANTED (experiment) admits only kicked or idle-requesting
- workloads
+Subject: [PATCH] SPURS: cellSpursRequestIdleSpu writes the idle-SPU count;
+ PS3_SPURS_WANTED (experiment) admits only kicked or idle-requesting workloads
 
 The admission rule is the real SPURS kernel's, from upstream ps3recomp PR #213
 by NoahBPeterson, as project-helghast's patch 1074 ports it (MIT); that patch
@@ -13,10 +12,10 @@ also found the cellSpursRequestIdleSpu stub.
  1 file changed, 20 insertions(+), 2 deletions(-)
 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index 12dc261cc57839652a6fb327b9a4920df19c1be6..52c7394d622279a9be8b42aac21476ee18bfe834 100644
+index 3d045b3b..249df254 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
-@@ -590,6 +590,15 @@ static void spurs_api_unlock(struct SpursInst* si)
+@@ -641,6 +641,15 @@ static void spurs_api_unlock(struct SpursInst* si)
      ReleaseSRWLockExclusive(&si->lock);
  }
  
@@ -32,22 +31,22 @@ index 12dc261cc57839652a6fb327b9a4920df19c1be6..52c7394d622279a9be8b42aac21476ee
  static DWORD WINAPI spurs_kernel_thread(LPVOID p);
  static int spurs_guest_range_valid(u32 ea, u32 bytes);
  
-@@ -2185,7 +2194,13 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
-                 int kicked = ready || (signal & wkl_signal_bit(wid)) || flagged;
+@@ -2346,7 +2355,13 @@ static DWORD WINAPI spurs_kernel_thread(LPVOID p)
+                              (signal & wkl_signal_bit(wid)) || flagged;
                  if (kicked) si->idle[wid] = 0;
                  if (si->idle[wid] > s_idle_max) si->idle[wid] = (u8)s_idle_max;
--                if (!kicked && (kick_pass || (si->pass_no & ((1u << si->idle[wid]) - 1))))
+-                if (!kicked && (kick_pass || real || (si->pass_no & ((1u << si->idle[wid]) - 1))))
 +                if (!kicked && spurs_wanted_only()) {
 +                    /* the real kernel's rule (PR #213, as project-helghast's
 +                     * patch 1074 ports it): an unkicked workload runs only on
 +                     * the idle SPUs it asked for, never on a probe */
 +                    const u32 idle_req = vm_read8(ea + SPURS_WKL_IDLE2 + wid);
 +                    if (!(idle_req > si->active[wid])) continue;
-+                } else if (!kicked && (kick_pass || (si->pass_no & ((1u << si->idle[wid]) - 1))))
++                } else if (!kicked && (kick_pass || real || (si->pass_no & ((1u << si->idle[wid]) - 1))))
                      continue;
                  spu_lockline_lock();
                  ready = vm_read8(ea + wkl_ready_off(wid));
-@@ -3543,7 +3558,10 @@ s32 cellSpursRequestIdleSpu(u64 spurs_ea, u64 wid64, u64 count64)
+@@ -3895,7 +3910,10 @@ s32 cellSpursRequestIdleSpu(u64 spurs_ea, u64 wid64, u64 count64)
      if (!s_workloads[wid].in_use || s_workloads[wid].spurs_ea != si->ea) {
          spurs_api_unlock(si); return CELL_SPURS_CORE_ERROR_SRCH;   /* same as SetMaxContention */
      }
@@ -60,5 +59,5 @@ index 12dc261cc57839652a6fb327b9a4920df19c1be6..52c7394d622279a9be8b42aac21476ee
      if (PS3_LOG_FIRST(_n, 8))
          printf("[cellSpurs] RequestIdleSpu(spurs=0x%08X wid=%u count=%u)\n", (u32)spurs_ea, wid, count);
 -- 
-2.56.0
+2.43.0
 

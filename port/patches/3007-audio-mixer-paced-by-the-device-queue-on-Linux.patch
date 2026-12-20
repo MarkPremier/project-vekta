@@ -1,4 +1,4 @@
-From 0226e9c0d1ceb3deb5af7e40794dd8936151da54 Mon Sep 17 00:00:00 2001
+From 4ed8995f9fc482942118f7d99c3985d56092d03a Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Thu, 15 Oct 2026 23:02:19 -0300
 Subject: [PATCH] audio: mixer paced by the device queue on Linux
@@ -7,19 +7,32 @@ The mixer produced blocks faster than SDL consumed them, so the queue
 grew about 1 s every 20 s (7.7 s after 150 s): menu sounds came late.
 Mix only when the device queue has room for a block; the queue now
 stays at one block (21.3 ms). AUDIO_QUEUE=1 logs its depth.
-
 ---
- libs/audio/cellAudio.c | 34 +++++++++++++++++++++++++---------
- 1 file changed, 25 insertions(+), 9 deletions(-)
+ libs/audio/cellAudio.c | 67 +++++++++++++++---------------------------
+ 1 file changed, 24 insertions(+), 43 deletions(-)
 
 diff --git a/libs/audio/cellAudio.c b/libs/audio/cellAudio.c
-index f231ea266a49afae82d216a979ea3f58bfa0c3da..39143d626d611022e86c0aa17901df600c2ebb94 100644
+index a21adb80..c6b4bcbf 100644
 --- a/libs/audio/cellAudio.c
 +++ b/libs/audio/cellAudio.c
-@@ -683,8 +683,26 @@ static void* audio_mix_thread_func(void* arg)
+@@ -685,50 +685,26 @@ static void* audio_mix_thread_func(void* arg)
      (void)arg;
      printf("[cellAudio] Mixing thread started\n");
  
+-    /* One block per guest audio period on the monotonic clock, the device's
+-     * queue only guarding against the drift between its clock and ours
+-     * (audio_pace.h). A fixed sleep after each block left the rate to the
+-     * sleep's overshoot (197 blocks/s on Linux against the PS3's 187.5);
+-     * pacing on the queue alone turned the guest's events into pairs on a
+-     * device that pulls two blocks at once. */
+-    const uint64_t ns_per_second = 1000000000ull;
+-    struct timespec clock;
+-    clock_gettime(CLOCK_MONOTONIC, &clock);
+-    uint64_t now_ns = (uint64_t)clock.tv_sec * ns_per_second + (uint64_t)clock.tv_nsec;
+-
+-    audio_pace_state pacer;
+-    audio_pace_init(&pacer, now_ns);
+-
 -    unsigned long blocks = 0; float peak = 0.0f;
 +    /* Paced by the device's queue, as on Windows. The old loop mixed a block
 +     * and slept 5 ms (2 ms below four queued blocks) whatever the device had
@@ -31,6 +44,31 @@ index f231ea266a49afae82d216a979ea3f58bfa0c3da..39143d626d611022e86c0aa17901df60
 +    unsigned long long blocks = 0;
 +    float peak = 0.0f; unsigned long pk_blocks = 0;
      while (s_mix_thread_running) {
+-        clock_gettime(CLOCK_MONOTONIC, &clock);
+-        now_ns = (uint64_t)clock.tv_sec * ns_per_second + (uint64_t)clock.tv_nsec;
+-
+-        /* room() answers -1 while no device is open; the queue only guards the
+-         * drift of a device that is. */
+-        const int has_device = audio_backend_room() >= 0;
+-        const u32 queued_blocks = has_device
+-            ? audio_backend_queued_samples() / CELL_AUDIO_BLOCK_SAMPLES : 0;
+-
+-        const audio_pace_decision dec = audio_pace_decide(&pacer, now_ns, queued_blocks, has_device != 0);
+-
+-        if (dec.action == AUDIO_PACE_ACTION_SLEEP) {
+-#if defined(__linux__)
+-            const struct timespec deadline = { (time_t)(dec.deadline_ns / ns_per_second),
+-                                               (long)(dec.deadline_ns % ns_per_second) };
+-            while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL) == EINTR) {}
+-#else
+-            /* macOS has no clock_nanosleep and coalesces its timers, so this
+-             * sleeps the remaining time; the cadence is held by the deadline
+-             * arithmetic, not by the sleep's precision. */
+-            const struct timespec remain = { (time_t)(dec.sleep_ns / ns_per_second),
+-                                             (long)(dec.sleep_ns % ns_per_second) };
+-            nanosleep(&remain, NULL);
+-#endif
+-            continue;
 +        const int room = audio_backend_room();
 +        if (room >= 0 && room < CELL_AUDIO_BLOCK_SAMPLES) { usleep(1000); continue; }
 +        if (room < 0) {
@@ -39,25 +77,20 @@ index f231ea266a49afae82d216a979ea3f58bfa0c3da..39143d626d611022e86c0aa17901df60
 +            const long long due = (long long)(blocks * CELL_AUDIO_BLOCK_SAMPLES * 1000000000ull / CELL_AUDIO_SAMPLE_RATE);
 +            if (el < due) { usleep(1000); continue; }
 +            if (el - due > 50000000ll) t0 = now, blocks = 0;   /* far behind: drop the backlog */
-+        }
+         }
+-        if (dec.action == AUDIO_PACE_ACTION_SKIP) continue;   /* the queue is at HI */
+-
 +        blocks++;
          audio_mix_one_block();
          audio_dump_mix();
          audio_backend_submit(s_mix_buffer, CELL_AUDIO_BLOCK_SAMPLES);
-@@ -693,15 +711,13 @@ static void* audio_mix_thread_func(void* arg)
+@@ -737,8 +713,13 @@ static void* audio_mix_thread_func(void* arg)
          { static int pk_on = -1; if (pk_on < 0) pk_on = getenv("AUDIO_PEAK") ? 1 : 0;
            if (pk_on) {
                const float pk = audio_mix_peak(); if (pk > peak) peak = pk;
 -              if (++blocks % 188 == 0) { fprintf(stderr, "[audio-peak] %lu s: peak %.4f\n", blocks / 188, peak); peak = 0.0f; }
 +              if (++pk_blocks % 188 == 0) { fprintf(stderr, "[audio-peak] %lu s: peak %.4f\n", pk_blocks / 188, peak); peak = 0.0f; }
            } }
--
--        u32 queued = audio_backend_queued_samples();
--        if (queued > CELL_AUDIO_BLOCK_SAMPLES * 4) {
--            usleep(5000);
--        } else {
--            usleep(2000);
--        }
 +        /* AUDIO_QUEUE=1: the device queue (= output latency) every ~5 s. */
 +        { static int on = -1; if (on < 0) on = getenv("AUDIO_QUEUE") ? 1 : 0;
 +          if (on && blocks % 1000 == 0)
@@ -67,5 +100,5 @@ index f231ea266a49afae82d216a979ea3f58bfa0c3da..39143d626d611022e86c0aa17901df60
  
      printf("[cellAudio] Mixing thread stopped\n");
 -- 
-2.56.0
+2.43.0
 

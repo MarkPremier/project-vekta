@@ -1,31 +1,20 @@
-From a304987b4a712d0b1ca3ed97d0f045c00c9a451f Mon Sep 17 00:00:00 2001
+From fb8b85c9e9d96e874205cd9a9e1ab2b8b9d607c1 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 28 Oct 2026 15:56:23 -0300
-Subject: [PATCH] Vulkan backend on Windows: vulkan-1.dll through
- LoadLibrary, SDL2 window and pad backend, glslang from its CMake package
+Subject: [PATCH] Vulkan backend on Windows: vulkan-1.dll through LoadLibrary,
+ SDL2 window and pad backend, glslang from its CMake package
 
 ---
- CMakeLists.txt                  | 22 ++++++++++++++++++++--
+ CMakeLists.txt                  | 19 +++++++++++++++++--
  libs/input/cellPad.c            |  4 ++--
  libs/video/rsx_vulkan_backend.c | 23 ++++++++++++++++++-----
- 3 files changed, 40 insertions(+), 9 deletions(-)
+ 3 files changed, 37 insertions(+), 9 deletions(-)
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d68ec3ee5cecc1f2cd10a0ac7afe076c5495fdce..25f86a9ba438a46a8685a33c041e28319e0eb920 100644
+index f0a6fcb3..573e4cdf 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -50,8 +50,8 @@ list(FILTER HLE_SOURCES EXCLUDE REGEX "/tests/")
- option(PS3RECOMP_RSX_VULKAN "Build the Vulkan RSX backend (Linux)" OFF)
- list(FILTER HLE_SOURCES EXCLUDE REGEX "rsx_vulkan_backend\\.c$")
- if(PS3RECOMP_RSX_VULKAN)
--    if(WIN32 OR APPLE)
--        message(FATAL_ERROR "PS3RECOMP_RSX_VULKAN is Linux-only for now")
-+    if(APPLE)
-+        message(FATAL_ERROR "PS3RECOMP_RSX_VULKAN is Linux and Windows only")
-     endif()
-     find_path(PS3RECOMP_VULKAN_INCLUDE_DIR vulkan/vulkan.h)
-     if(NOT PS3RECOMP_VULKAN_INCLUDE_DIR)
-@@ -187,6 +187,21 @@ if(PS3RECOMP_RSX_VULKAN)
+@@ -233,6 +233,21 @@ if(PS3RECOMP_RSX_VULKAN)
      target_include_directories(ps3recomp_runtime PRIVATE "${PS3RECOMP_VULKAN_INCLUDE_DIR}")
      # PUBLIC: ps3recomp_host selects its backend on this definition.
      target_compile_definitions(ps3recomp_runtime PUBLIC PS3RECOMP_RSX_VULKAN)
@@ -47,21 +36,22 @@ index d68ec3ee5cecc1f2cd10a0ac7afe076c5495fdce..25f86a9ba438a46a8685a33c041e2831
      target_link_libraries(ps3recomp_runtime PUBLIC ${CMAKE_DL_LIBS})
      message(STATUS "  Vulkan:       RSX backend enabled (rsx_vulkan_backend.c, headers in ${PS3RECOMP_VULKAN_INCLUDE_DIR})")
  endif()
-@@ -313,6 +328,9 @@ endif()
- # libs/video/rsx_shader_spirv.cpp is a stub and the Vulkan backend stays on
+@@ -372,8 +387,8 @@ endif()
  # its fixed-function path.
  if(PS3RECOMP_RSX_VULKAN)
+     # The lookup above is POSIX-only (it also serves the Metal translation);
+-    # the opt-in Windows Vulkan backend looks glslang up on its own.
+-    if(WIN32 AND NOT glslang_FOUND)
++    # the Vulkan backend looks glslang up on its own when it found none.
 +    if(NOT glslang_FOUND)
-+        find_package(glslang CONFIG QUIET)
-+    endif()
+         find_package(glslang CONFIG QUIET)
+     endif()
      if(glslang_FOUND AND TARGET glslang::glslang AND TARGET glslang::SPIRV)
-         set_source_files_properties(
-             "${CMAKE_CURRENT_SOURCE_DIR}/libs/video/rsx_shader_spirv.cpp"
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
-index c7d7cf3766b81be0bdac2b9cf1f6ebbc797fe1e6..a1b68262b684edf2542c3202c73716f31548141e 100644
+index 2b7763b9..7d297b51 100644
 --- a/libs/input/cellPad.c
 +++ b/libs/input/cellPad.c
-@@ -923,7 +923,7 @@ static unsigned long long pad_now_ms(void)
+@@ -936,7 +936,7 @@ static unsigned long long pad_now_ms(void)
  #endif
  }
  
@@ -70,7 +60,7 @@ index c7d7cf3766b81be0bdac2b9cf1f6ebbc797fe1e6..a1b68262b684edf2542c3202c73716f3
  /* Key map for the keyboard and mouse fallback. PAD_KEYMAP=<file> reads lines
   * "TARGET = input, input", '#' starts a comment and other lines are skipped
   * (the file may hold other settings). Targets: CROSS CIRCLE SQUARE TRIANGLE
-@@ -1233,7 +1233,7 @@ static void pad_poll_backend(void)
+@@ -1246,7 +1246,7 @@ static void pad_poll_backend(void)
  #elif defined(_WIN32)
      if (!s_host_state[0].connected) pad_poll_keyboard();
  #endif
@@ -80,7 +70,7 @@ index c7d7cf3766b81be0bdac2b9cf1f6ebbc797fe1e6..a1b68262b684edf2542c3202c73716f3
      /* With a controller too: the mouse adds to whatever drives port 0. */
      if (SDL_WasInit(SDL_INIT_VIDEO) && SDL_GetKeyboardFocus()) pad_poll_mouse(&s_host_state[0]);
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index 358b8969a8abe81bec6400269259af9d074549e6..38cd9a5e8897dc48f09b34d474a51b5624156985 100644
+index 358b8969..38cd9a5e 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -38,8 +38,6 @@
@@ -144,5 +134,5 @@ index 358b8969a8abe81bec6400269259af9d074549e6..38cd9a5e8897dc48f09b34d474a51b56
   * one piece, so begin does all of it and finish has nothing left to do. */
  void rsx_vulkan_backend_present_begin(void) { rsx_vulkan_backend_present(); }
 -- 
-2.56.0
+2.43.0
 

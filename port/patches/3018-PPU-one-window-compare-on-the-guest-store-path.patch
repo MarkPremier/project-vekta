@@ -1,4 +1,4 @@
-From 5c1ab29b3b558a436816705166bbdf8ad2488b5d Mon Sep 17 00:00:00 2001
+From 3080d38a8b3b3e3e6d53c24a8fc8b4191790ca1c Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Tue, 20 Oct 2026 22:31:01 -0300
 Subject: [PATCH] PPU: one window compare on the guest store path
@@ -14,16 +14,15 @@ SPU reserves a line, so the window path skips g_spu_coh_armed. Stores outside
 the window take the previous path unchanged.
 
 Killzone HD, Level 1 at the 144 Hz clock: 99.3 -> 101.7 fps (three runs each).
-
 ---
- runtime/ppu/ppu_loader.cpp | 34 +++++++++++++++++++++++++++++++++-
- 1 file changed, 33 insertions(+), 1 deletion(-)
+ runtime/ppu/ppu_loader.cpp | 40 +++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 39 insertions(+), 1 deletion(-)
 
 diff --git a/runtime/ppu/ppu_loader.cpp b/runtime/ppu/ppu_loader.cpp
-index 5c4ed014..b14c1096 100644
+index cd9bea13..dd6d86f4 100644
 --- a/runtime/ppu/ppu_loader.cpp
 +++ b/runtime/ppu/ppu_loader.cpp
-@@ -1448,6 +1448,7 @@ static inline int vm_oob(uint32_t a, uint32_t n)
+@@ -1596,6 +1596,7 @@ static inline int vm_oob(uint32_t a, uint32_t n)
  extern "C" PPU_THREAD_LOCAL ppu_context* g_active_ctx;
  extern "C" void ppu_dump_guest_stack(ppu_context*, const char*);
  extern "C" uint32_t g_null_sweep_hi = 0;   /* 0 = not sweeping */
@@ -31,7 +30,7 @@ index 5c4ed014..b14c1096 100644
  static uint32_t g_null_sweep_last = 0;
  static unsigned g_null_sweep_tid = 0;
  static int vm_null_store_report(uint32_t a, uint32_t v, int width, void* ra)
-@@ -1458,7 +1459,7 @@ static int vm_null_store_report(uint32_t a, uint32_t v, int width, void* ra)
+@@ -1606,7 +1607,7 @@ static int vm_null_store_report(uint32_t a, uint32_t v, int width, void* ra)
      if (!en) return 0;                                    /* let it land */
      { static int sweep = -1;
        if (sweep < 0) { const char* e = getenv("PS3_NULL_SWEEP"); sweep = e ? 1 : 0; }
@@ -40,7 +39,7 @@ index 5c4ed014..b14c1096 100644
                     g_null_sweep_tid = g_active_ctx
                                      ? (unsigned)g_active_ctx->thread_id : 0u; } }
      { static long n = 0;
-@@ -2108,6 +2109,33 @@ static inline int vm_st_plain(uint32_t a, uint32_t n)
+@@ -2256,6 +2257,33 @@ static inline int vm_st_plain(uint32_t a, uint32_t n)
      return __builtin_expect((g_barrier_sync_watch | g_null_sweep_hi | (uint32_t)s_st_watch_env) == 0, 1) &&
             a >= 0x1000u && (ppu_vm_size == 0 || (uint64_t)a + n <= ppu_vm_size);
  }
@@ -74,7 +73,7 @@ index 5c4ed014..b14c1096 100644
  static __attribute__((noinline)) void vm_write8_slow(uint64_t a, uint8_t  v, void* ra) { barrier_watch_hit((uint32_t)a, v, 1, ra); if (vm_oob((uint32_t)a,1) || vm_null_store((uint32_t)a, v, 1, ra)) return;
  #ifdef _WIN32
      /* PT detector: does this byte-write turn its word into the hunted truncated value? */
-@@ -2138,6 +2166,7 @@ extern "C" int vm_block_plain(uint32_t ea, uint32_t n)
+@@ -2286,6 +2314,7 @@ extern "C" int vm_block_plain(uint32_t ea, uint32_t n)
  }
  void vm_write8 (uint64_t a, uint8_t  v) {
      const uint32_t ea = (uint32_t)a;
@@ -82,7 +81,7 @@ index 5c4ed014..b14c1096 100644
      if (__builtin_expect(vm_st_plain(ea, 1) && !spu_raw_is_reg(ea), 1)) {
          const uint8_t raw = v;
          VM_STORE_FAST(ea, raw, 1);
-@@ -2149,6 +2178,7 @@ static __attribute__((noinline)) void vm_write16_slow(uint64_t a, uint16_t v, vo
+@@ -2297,6 +2326,7 @@ static __attribute__((noinline)) void vm_write16_slow(uint64_t a, uint16_t v, vo
      v = __builtin_bswap16(v); VM_WRITE_COH(a, &v, 2); }
  void vm_write16(uint64_t a, uint16_t v) {
      const uint32_t ea = (uint32_t)a;
@@ -90,15 +89,21 @@ index 5c4ed014..b14c1096 100644
      if (__builtin_expect(vm_st_plain(ea, 2) && !spu_raw_is_reg(ea), 1)) {
          const uint16_t raw = __builtin_bswap16(v);
          VM_STORE_FAST(ea, raw, 2);
-@@ -2170,6 +2200,7 @@ static __attribute__((noinline)) void vm_write32_slow(uint64_t a, uint32_t v, vo
+@@ -2324,6 +2354,13 @@ static __attribute__((noinline)) void vm_write32_slow(uint64_t a, uint32_t v, vo
        if (spu_raw_is_reg((uint32_t)a)) spu_raw_reg_store((uint32_t)a, _v, 4); } }
  void vm_write32(uint64_t a, uint32_t v) {
      const uint32_t ea = (uint32_t)a;
++    /* The gcm put word is inside the window, but its store must reach GCM's
++     * put hook in the slow path (as the inline stores leave it to us). */
++    if (__builtin_expect(ea == VM_HLE_INJECT_BASE + 0x2000u, 0)) {
++        vm_write32_slow(a, v, __builtin_return_address(0));
++        return;
++    }
 +    VM_STORE_WINDOW(ea, v, 4, __builtin_bswap32);
      if (__builtin_expect(vm_st_plain(ea, 4) && !spu_raw_is_reg(ea), 1)) {
          const uint32_t raw = __builtin_bswap32(v);
          VM_STORE_FAST(ea, raw, 4);
-@@ -2189,6 +2220,7 @@ static __attribute__((noinline)) void vm_write64_slow(uint64_t a, uint64_t v, vo
+@@ -2343,6 +2380,7 @@ static __attribute__((noinline)) void vm_write64_slow(uint64_t a, uint64_t v, vo
      v = __builtin_bswap64(v); VM_WRITE_COH(a, &v, 8); }
  void vm_write64(uint64_t a, uint64_t v) {
      const uint32_t ea = (uint32_t)a;
@@ -107,5 +112,5 @@ index 5c4ed014..b14c1096 100644
          const uint64_t raw = __builtin_bswap64(v);
          VM_STORE_FAST(ea, raw, 8);
 -- 
-2.56.0
+2.43.0
 

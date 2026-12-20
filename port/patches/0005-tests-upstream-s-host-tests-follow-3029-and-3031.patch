@@ -1,4 +1,4 @@
-From 6c4d68a7668ae31edd88914671006fdad0a1bc24 Mon Sep 17 00:00:00 2001
+From a5377afdca7b174bb78a7508a5e33e60b6f8abb5 Mon Sep 17 00:00:00 2001
 From: Gustavo Morinaga <me@gustavomorinaga.dev>
 Date: Wed, 4 Nov 2026 21:51:52 -0300
 Subject: [PATCH] tests: upstream's host tests follow patches 3029 and 3031
@@ -15,7 +15,7 @@ unless PS3_TRACE asks, and write tracking unless PS3RECOMP_WTRACK=1.
  2 files changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/tools/test_rsx_immediate_vertices.py b/tools/test_rsx_immediate_vertices.py
-index d6a2ff3b1e1350674f3b65147cc94ac8a9cae18b..0e0c36118ed954f34cb5640967af56047ce4d084 100644
+index 927bc243..29481a5f 100644
 --- a/tools/test_rsx_immediate_vertices.py
 +++ b/tools/test_rsx_immediate_vertices.py
 @@ -12,7 +12,8 @@ def main():
@@ -25,11 +25,11 @@ index d6a2ff3b1e1350674f3b65147cc94ac8a9cae18b..0e0c36118ed954f34cb5640967af5604
 -               "rsx_vp_decompiler.c", "rsx_fp_decompiler.c", "../../runtime/ps3_trace.c"]
 +               "rsx_vp_decompiler.c", "rsx_fp_decompiler.c", "../../runtime/ps3_trace.c",
 +               "../../runtime/memory/vm_wtrack.c"]
-     with tempfile.TemporaryDirectory(prefix="rsx-immediate-") as directory:
-         binary = Path(directory) / "test_rsx_draw_engine"
-         subprocess.run([os.environ.get("CC", "cc"), "-std=gnu17",
+     # The second build takes a larger texture cache from the command line, as a
+     # title whose frames bind more textures does; the header must let it (the
+     # test asserts the size it was told to expect).
 diff --git a/tools/test_spurs_scheduler.py b/tools/test_spurs_scheduler.py
-index 1f62588b67f1c2740c1bcebd132c296afb566f01..3f9cf93558d4f3c4f98730522c2886fc3e1b46d1 100644
+index 1f62588b..3f9cf935 100644
 --- a/tools/test_spurs_scheduler.py
 +++ b/tools/test_spurs_scheduler.py
 @@ -16,5 +16,6 @@ with tempfile.TemporaryDirectory(prefix='spurs-scheduler-') as tmp:
@@ -40,5 +40,5 @@ index 1f62588b67f1c2740c1bcebd132c296afb566f01..3f9cf93558d4f3c4f98730522c2886fc
          str(r/'runtime/platform/win32_compat.c'),'-pthread','-lm','-o',str(out)],check=True)
      subprocess.run([str(out)],check=True,timeout=15)
 -- 
-2.56.0
+2.43.0
 

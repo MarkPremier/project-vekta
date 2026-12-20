@@ -147,5 +147,7 @@ private series: 0004 and 2039 now come from the private branch, made on top of t
 | (none) | 0006 | Killzone port on v0.19.0: the Vulkan backend stays the port's (written in this tree, 2026-11-08; first in the series) |
 | (none) | 0007 | Killzone port on v0.19.0: one keyboard fallback, one AUDIO_WAV writer, the SPU holder array (2026-11-08) |
 | (none) | 0008 | tests: v0.19.0's new host tests follow the port's patches (2026-11-08) |
+| (none) | 0009 | tests: v0.20.0's new host tests follow the port's patches (2026-12-17) |
 
 1006 left the series on 2026-11-08: ps3recomp v0.19.0's `SPU_LS_VEC` (#637) does the same.
+3037 left the series on 2026-12-17: ps3recomp master e85647a3 (v0.20.0) has the same change (#758).
