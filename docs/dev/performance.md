@@ -43,6 +43,7 @@ over a day (Level 7 141.8 in the morning, about 119 at night, the same binary): 
 | The lock line shared with the SPUs waits by reading, with a pause, instead of repeated exchanges (`SPU_LOCKLINE_XCHG=1` restores the old way) | patch 0108, `spu_coherency.c` | 129.9 to 131.0 fps (alternating A/B, Level 7) |
 | Inline memory stores only in the 80 functions that store the most (`tools/inline_hot_stores.py`, applied by the lift) | port | 131.5 to 136.8 fps (alternating A/B, Level 7); all 277 of the profile: the same (137.0 against 137.1) |
 | A converted-vertex cache: draws the game repeats unchanged (about 70 %) reuse their converted vertices in GPU memory (`PS3RECOMP_ENG_VCACHE=0` restores the old way) | patches 2062, 2063 (v0.19.0, after ps3recomp PR #718) | RSX thread 0.5 to 0.6 ms less per frame (13 to 15 %), the whole process 4 to 7 % less CPU on the Level 7 and Level 1 routes; fps the same, since the main thread is the limit (2026-11-10) |
+| Cg uniform sets that repeat the parameter's last value are skipped: the vertex setters run natively, and a fragment set equal to its shadow writes nothing to the program's microcode (`native_ppu/cg_skip.cpp`, `cg_skip.h`; `KZ_CG_SKIP=0` restores) | port | 94.2 to 98.1 fps, main thread 8.79 to 8.44 ms a frame (Level 1 route, 5 pairs, 2026-12-18); Canyon Crossing with bots 125.6 to 133.4 fps (one pair) |
 
 On ps3recomp v0.18.0 every guest store is inline already (upstream #573/#574), so `inline_hot_stores.py` no longer
 runs.
@@ -304,6 +305,21 @@ Not measured here: the `prof1` spot with 13 bots and Level 7.
 2. **Skip redundant work in PSGL** (the commands that set what the RSX already has): about 2 % of the main thread at
    most, mainly Cg dispatcher `0x36678C`. It changes the command stream, so it needs a check of the RSX state at
    every draw instead of byte by byte, and invalidation against everything else that writes that state.
+   - 2026-12-17/18: the five Cg entries (`0x36678C`, `0x366898`, `0x366998`, `0x366A8C`, `0x366B74`) skip a fragment
+     set whose words equal the parameter's shadow once a set of it has run since the program was set up, and do the
+     plain vertex setters natively (`native_ppu/cg_skip.cpp`, `cg_skip.h`, host test `test_cg_skip`; `KZ_CG_SKIP=0`
+     runs the lifted entries). About 83 % of the calls repeat the last value; in 300 s of Level 1 play 14.9 million
+     fragment sets were skipped and 0.2 million sent. Why a skip leaves no stale constant is in `cg_skip.h` (RE notes 15,
+     36, 39 and 69). Checked: `KZ_NATIVE_VERIFY=1` found 0 mismatches in 32.3 million vertex sets and 25.4 million
+     fragment places (300 s of Level 1 play) and in 31.2 and 24.3 million on the Level 1 route; the visual check on
+     `patio9-082-60rb` (`SHOTS=250`, 2 pairs) passed its 32 judged frames with no block over the bound. Measured
+     (alternating A/B, `fase1-082-60rb`, 5 pairs, headless, cores 0-3, CPU capped at 4.0 GHz): 94.2 to 98.1 fps
+     (+4.1 %, 95 % interval +1.7 to +6.0 fps), main thread 8.79 to 8.44 ms a frame (-3.9 %, -0.54 to -0.16 ms), the
+     whole process -4.4 %. One pair in Canyon Crossing, the most bots the menu allows, 2560x1440, 144 fps limit, no
+     vsync: 125.6 to 133.4 fps over 60 s. That is more than the 2 % estimated in "Redundant work in the command
+     stream" above; why is not measured (the native vertex path also leaves out the lifted entries' own work). No gain
+     was seen on `patio9-082-60rb` (the 2 visual pairs: 135.45 fps, +0.37 %, 95 % interval -23.6 to +24.6 fps;
+     main thread 5.5 ms a frame there against 8.8 on the Level 1 route).
 3. **Replace all of PSGL with a native GL-to-Vulkan implementation (driver HLE).** At most the 26 to 28 % that PSGL
    takes on the main thread, plus the decoding on the RSX thread, but a large project.
 4. **The engine's own code** (about 72 % of the main thread, spread over thousands of functions): the next place to

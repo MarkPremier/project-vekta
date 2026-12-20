@@ -25,6 +25,13 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 
 ### Changed
+- Fewer of the game's shader constant updates: about 83 % of the values the game sets before each draw are the
+  ones already there. A fragment constant equal to the last one sent is no longer written again, and the vertex
+  constant setters run natively. On a Level 1 route replay the frame rate rose by about 4 % (94 to 98 fps, five
+  pairs) and in Canyon Crossing with bots from 126 to 133 fps (one pair). On a Level 9 route replay the 32 frames
+  compared stayed within the visual check's bound (largest difference 5.7 of 255), and that route showed no
+  measurable gain. `KZ_CG_SKIP=0` restores the old behaviour
+  ([docs/dev/performance.md](docs/dev/performance.md)).
 - ps3recomp moved from v0.19.0 to v0.20.0 (master `e85647a3`, with the two upstream merges after the tag): its
   lwmutex, event queue, GCM, file system and controller fixes. A Nintendo-layout controller now has its buttons
   mapped by position (`SDL_GAMECONTROLLER_USE_BUTTON_LABELS=1` keeps the labels). The patch series was re-applied:

@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-251 switches: 108 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 69 named in no doc.
+252 switches: 109 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 69 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -22,6 +22,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `GCM_SUBCH1_2D` | patch 2017 |  |
 | `HOME` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp); [sys_info.c](../../port/kz1hd/sys_info.c); patch 2010, 2099 | [BUILDING.md](../BUILDING.md), [launchers.md](launchers.md), [windows-build.md](windows-build.md) |
 | `KZ_CAM_LOG` | [native_ppu/camera.cpp](../../port/kz1hd/native_ppu/camera.cpp); [native_ppu/hud.cpp](../../port/kz1hd/native_ppu/hud.cpp); [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [frame-map.md](frame-map.md), [testing.md](testing.md) |
+| `KZ_CG_SKIP` | [native_ppu/cg_skip.cpp](../../port/kz1hd/native_ppu/cg_skip.cpp) | [performance.md](performance.md) |
 | `KZ_CONSOLE` | [main.cpp](../../port/kz1hd/main.cpp) | [BUILDING.md](../BUILDING.md), [windows-build.md](windows-build.md) |
 | `KZ_CPU_LEVEL_MAX` | [cpu_check.c](../../port/kz1hd/cpu_check.c) | [BUILDING.md](../BUILDING.md) |
 | `KZ_CRASH_DIR` | [crash_report.c](../../port/kz1hd/crash_report.c) | [TROUBLESHOOTING.md](../TROUBLESHOOTING.md), [crash-reports.md](crash-reports.md), [testing.md](testing.md), [tooling.md](tooling.md) |

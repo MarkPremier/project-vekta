@@ -320,6 +320,8 @@ NOT_ADDRESSES = {
     "port/kz1hd/native_ppu/hud.cpp": {0x10000},                           # a stack span
     "port/kz1hd/native_ppu/psgl_vp.cpp": {0x81E9C, 0x41FF0, 0x41EF8, 0x41478, 0x41FF4, 0x141EFC, 0x441EFC, 0x341EFC,
                                           0x30FFFF, 0x20FFFF, 0x3FFFC, 0x10000},   # RSX method headers, masks, a size
+    "port/kz1hd/native_ppu/cg_skip.h": {0x3FFFFF, 0x0004630C, 0x00046188, 0x00086300, 0x000CA304, 0x0010A400, 0x0008A400},   # a mask, RSX method headers
+    "port/kz1hd/native_ppu/cg_skip.cpp": {0x3FFFFF},                      # a mask
     "port/kz1hd/native_ppu/verify.cpp": {0x100000},                       # a stack span
     "port/kz1hd/native_ppu/clock.cpp": {0x540000},   # r4/r5 as the game leaves them: lis 0x54 in both editions
     "port/kz1hd/stubs.cpp": {0x21D20},                                    # an SPU local-store address
