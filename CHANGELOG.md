@@ -7,6 +7,9 @@ program and folder that build it. Until a release that calls itself playable
 
 ## [Unreleased]
 
+### Added
+- Experimental larger M82 muzzle flash with `tools/kzbuild.py vfs --m82-flash` (#93). Off by default.
+
 ## [0.8.2] - 2026-12-08 (pre-release)
 
 ### Fixed

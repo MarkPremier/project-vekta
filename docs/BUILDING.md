@@ -354,3 +354,14 @@ checkout `KZ_LINUX_TOOLCHAIN=pinned tools/install.sh` takes the same route. The 
 in a Debian 11 container with no compiler, builds its libraries and ps3recomp's boot smoke test with it and runs
 them (`tools/release/check_linux_folder.sh`). A launcher packaged as a Flatpak or AppImage around this folder is a
 later step.
+
+## Experimental M82 muzzle flash (#93)
+
+After the normal build and data preparation, close the game and run
+`python tools/kzbuild.py vfs --m82-flash` from the project folder with the same paths.
+Allow about 4 GB extra for a separate archive in the virtual game folder. Run
+`python tools/kzbuild.py vfs` to restore the default. Repeating the normal VFS step also resets the effect.
+
+This scales the M82 flare mesh about its attachment by 1.35, leaving shot timing and materials alone.
+The scale is an estimate. The asset lookup and appearance still need verification on game data.
+Compare single shots and bursts against the default in the same lighting, checking alignment while aiming.

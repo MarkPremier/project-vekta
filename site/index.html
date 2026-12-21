@@ -265,6 +265,13 @@
 <h2 id="h-news">News</h2>
 <p class="lede">The newest release notes, newest first.</p>
 <article class="rel">
+<h3>Unreleased</h3>
+<p class="meta">not released yet</p>
+<ul class="rlist">
+<li><span class="kind">Added</span>Experimental larger M82 muzzle flash with <code>tools/kzbuild.py vfs --m82-flash</code> (#93). Off by default.</li>
+</ul>
+</article>
+<article class="rel">
 <h3>0.8.2</h3>
 <p class="meta">8 Dec 2026 · pre-release</p>
 <ul class="rlist">
@@ -294,21 +301,6 @@
 </ul>
 <p class="small">And 8 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
-<article class="rel">
-<h3>0.8.0</h3>
-<p class="meta">28 Nov 2026 · pre-release</p>
-<ul class="rlist">
-<li><span class="kind">Added</span>Trophies in the game (#180, #181): when you earn one, a card slides in at the top right with the trophy&#x27;s picture from your game&#x27;s trophy set, its name, its grade and how many of the 59 you have, with a short sound made for Project Vekta (&quot;Trophy Notices&quot; and &quot;Trophy Sound&quot; on the PC page). A Trophies page in the pause menu and in Extras lists all 59 with the day you earned each; without the trophy set, it says so. The words follow the game&#x27;s language. Started from RecompLauncher, the game reports its trophies to the launcher (Recomp Achievements), which shows its own toast instead of the card; the game goes online for none of it (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/PRIVACY.md">docs/PRIVACY.md</a>).</li>
-<li><span class="kind">Added</span>More frame-rate limits on the PC page and in RecompLauncher: 120, 165, 240 and Unlimited (<code>fps_limit = 0</code>, a 1000 Hz game clock), besides 30, 60 and 144. Experimental, for fast PCs and high-refresh monitors; 60 stays the default (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/KNOWN_ISSUES.md">docs/KNOWN_ISSUES.md</a>).</li>
-<li><span class="kind">Added</span>RecompLauncher: the game&#x27;s page lists the PC settings (display, picture, upscaling, mouse, sound and language), read from and written to <code>kz1hd_pc.ini</code>, greyed out where the game&#x27;s PC page greys them; and a PlayStation Store package or a decrypted EBOOT.elf that matches the US copy is shown as verified.</li>
-<li><span class="kind">Added</span>RecompLauncher: the game box also takes the European edition, the folder RPCS3 installed it in (NPEA00418) or your European disc copied to the PC (BCES-01743), and a decrypted EBOOT.elf of the European edition is shown as verified. The release notes name the European edition too.</li>
-<li><span class="kind">Added</span>The European edition of Killzone HD (NPEA00418, from the European PlayStation Store): the build finds it in the game folder, lifts it with its own addresses and plays it in the language the system asks for (its archive has English, French, German, Italian, Spanish and Dutch), with its saves in their own folder. Install it in your RPCS3 with its licence and choose &quot;Use my RPCS3 install&quot;.</li>
-<li><span class="kind">Added</span>The European disc of Killzone HD (BCES-01743): give a copy of the disc&#x27;s folder to <code>--disc FOLDER</code> (or &quot;From my Killzone Trilogy disc&quot; in the setup). Its files are the European edition&#x27;s; the official RPCS3 only decrypts a copy of its <code>EBOOT.BIN</code>, and the archive is read where it is (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/GETTING-FILES.md">docs/GETTING-FILES.md</a>).</li>
-<li><span class="kind">Added</span>Two players on one PC (Game &gt; Battlefields &gt; Two Players, split screen): &quot;Two Players&quot; is now enabled with a single controller, whatever the Controllers setting. With one controller, player 1 plays on the keyboard and mouse and player 2 on the controller; with two or more, the first controller and the keyboard and mouse are player 1 and the second controller is player 2. The mouse turns only player 1&#x27;s view (it used to turn both), and player 1&#x27;s rumble no longer shakes player 2&#x27;s controller. Each view&#x27;s HUD follows the HUD Size and HUD Position settings in its own half of the screen, on a 16:9 display and a wider one, and is one player&#x27;s HUD at half its size: the health and ammo panels keep their shape (the PS3 game squashes them in split screen), the ammo count sits centred on its bar, and the HUD&#x27;s text (timer, scores, ammo count, prompts) keeps its shape too. Player 2&#x27;s HUD has the same margins as player 1&#x27;s (the PS3 game draws it 20 pixels higher, so its timer and scores touched the split line). With FSR 3 or DLSS on (Temporal), split screen shows both views: the temporal upscaler rests while two players play, and the scene is drawn at the upscaler&#x27;s render size and stretched to the screen as with a lower Resolution Scale (patch 2092). One-player games are unchanged.</li>
-<li><span class="kind">Changed</span>The release page has fewer files: <code>SHA256SUMS</code> lists the SHA-256 of every download, and the separate <code>.sha256</code> file beside each one is gone (<code>sha256sum -c --ignore-missing SHA256SUMS</code> checks what you downloaded).</li>
-</ul>
-<p class="small">And 33 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
-</article>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">The whole changelog<span aria-hidden="true"> &gt;</span></a></p>
 </section>
 <section id="progress" class="sec" aria-labelledby="h-progress">
@@ -317,6 +309,7 @@
 <section id="changelog" class="promo term">
 <h3>Changelog</h3>
 <ul class="clog">
+<li><time>next</time><span><b>Unreleased</b> Experimental larger M82 muzzle flash with tools/kzbuild.py vfs --m82-flash (#93). Off by default.</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> The first build no longer runs a PC short of memory (#209: a Steam Deck nearly froze and the build was stopped). The...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> A copy of the European disc (BCES-01743) whose EBOOT.BIN was signed again for an older system software is taken. The...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> &quot;Use my RPCS3 install&quot; finds the European disc&#x27;s game when it is kept as an installed folder...</span></li>
@@ -324,7 +317,6 @@
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Windows with an Intel GPU: the game no longer crashes inside Intel&#x27;s Vulkan driver a short while into a level (#208)....</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Trophies: a debug switch set to an empty value (KZ_DEBUG_MENU= or KZ_UNLOCK_LEVELS=) turned the debug menu or every...</span></li>
 <li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> The shader cache is no longer written to disk again and again when nothing in it changed: a run whose shaders were all...</span></li>
-<li><time datetime="2026-12-08">12-08</time><span><b>0.8.2</b> Building from a fresh clone on Windows: patch 3022 failed to apply (&quot;patch does not apply&quot; in cellSaveData.c) when...</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>

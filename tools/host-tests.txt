@@ -15,6 +15,7 @@ tools/tests/test_toolchain.py
 tools/tests/test_stage_links.py
 tools/tests/test_dlss_distribution.py
 tools/tests/test_kzbuild.py
+tools/tests/test_m82_flash.py
 tools/tests/test_psarc_ls.py
 tools/tests/test_payload.py
 tools/tests/test_setup.py

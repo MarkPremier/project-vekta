@@ -461,9 +461,24 @@ def cmd_vfs(e, a):
     # The game opens data_ps3.psarc and, when there is none, data_ps3.psarc.edat: only one of them is placed.
     name = "data_ps3.psarc" if kind == "psarc" else EDAT_NAME
     other = j(u, EDAT_NAME if kind == "psarc" else "data_ps3.psarc")
+    if getattr(a, "m82_flash", False):
+        import m82_flash
+        if kind == "edat":
+            src = prepared_archive(e)
+            if not src:
+                raise Fail("run the normal build and data step before enabling the M82 flash")
+            kind, name, other = "psarc", "data_ps3.psarc", j(u, EDAT_NAME)
+        try:
+            m82_flash.build(src, j(u, name))
+        except (OSError, ValueError, OverflowError, m82_flash.struct.error, m82_flash.zlib.error) as err:
+            raise Fail(f"cannot enlarge the M82 flash: {err}") from err
+        how = {"modified VFS copy"}
+        print("vfs: experimental M82 muzzle flash enabled", flush=True)
+    else:
+        how = {link_or_copy(src, j(u, name))}
     if os.path.lexists(other):
         os.remove(other)
-    how = {link_or_copy(e["KZ_EBOOT"], j(u, "EBOOT.elf")), link_or_copy(src, j(u, name))}
+    how.add(link_or_copy(e["KZ_EBOOT"], j(u, "EBOOT.elf")))
     if "copy" in how:
         print(f"note: no links on this file system: EBOOT.elf and {name} were copied into the game folder", flush=True)
     if kind == "psarc":
@@ -763,7 +778,9 @@ def cmd_env(e, a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sp = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("patch", "lift", "vfs", "data", "env"):
+    sp.add_parser("vfs").add_argument("--m82-flash", action="store_true",
+                                      help="experimental larger M82 muzzle flash (extra archive copy)")
+    for name in ("patch", "lift", "data", "env"):
         sp.add_parser(name)
     bp = sp.add_parser("build")
     bp.add_argument("--win", action="store_true", help="the Windows exe, cross-built with the pinned llvm-mingw")
