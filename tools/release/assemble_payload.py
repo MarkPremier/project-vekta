@@ -87,6 +87,7 @@ CACHE = "work/toolchain-cache"
 RULES = [
     ("tools/kzbuild.py", "tools/kzbuild.py", "file", {}),
     ("tools/check-game-files.py", "tools/check-game-files.py", "file", {}),
+    ("tools/muzzle_flash.py", "tools/muzzle_flash.py", "file", {}),
     ("tools/psarc_ls.py", "tools/psarc_ls.py", "file", {}),
     ("tools/extract_spu_modules.py", "tools/extract_spu_modules.py", "file", {}),
     ("tools/release/firstrun.py", "tools/release/firstrun.py", "file", {}),

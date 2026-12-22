@@ -168,6 +168,17 @@ A window opens; `KZ_FULLSCREEN=1` starts borderless. Keyboard and mouse, control
 files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are described in
 [FEATURES.md](FEATURES.md). The log goes to `work/play.log`.
 
+**Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
+applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
+PS2 Style adapts the M82 and stationary ISA machine gun effects from your HD assets. It repeats flash
+frames across weapons above 30 Hz to approximate the original duration, using the 60 Hz sequence at higher rates.
+
+With PS2 Style saved, the launcher and `tools/play.sh` make a second archive in `work/vfs-flash` before the game
+starts: about 3 GB, and another 3 GB while an old one is replaced. PS3 Style makes none, and its next start deletes
+the one PS2 Style left. The original archive stays unchanged. No PS2 disc or extra Python packages
+are needed. Only the tested HD weapons lump is supported. On a cache error or unsupported lump, the launcher
+warns and uses the original archive. With that archive or a direct executable launch, only PS3 Style is available.
+
 Headless runs for tests: `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG`, with `PAD_SCRIPT="seconds:buttons,..."`
 for scripted input (see `tools/run.sh` and `docs/dev/testing.md`).
 

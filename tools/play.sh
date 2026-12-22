@@ -16,6 +16,8 @@ bin=$(readlink -m "$bin")   # a relative KZ_BIN is from where the script was sta
 [ -d "$KZ_VFS" ] || { echo "play.sh: no $KZ_VFS yet: run tools/setup-vfs.sh first (docs/BUILDING.md)" >&2; exit 1; }
 [ -f "$bin" ] || { echo "play.sh: no $bin yet: run tools/ps3recomp-patched.sh, tools/lift.sh and tools/build.sh first (docs/BUILDING.md)" >&2; exit 1; }
 cd "$KZ_VFS" || exit 1
+flash=$(python3 "$KZ_ROOT/tools/muzzle_flash.py")
+if [ -n "$flash" ]; then export PS3_VFS_ROOT="$flash"; fi
 export GCM_PARK_SKIP=${GCM_PARK_SKIP:-1} PS3RECOMP_VK_GUEST_PROGRAMS=${PS3RECOMP_VK_GUEST_PROGRAMS:-1}
 # The per-wait diagnostics only cost time and disk in play (~100 MB per session).
 export PS3_VERBOSE=${PS3_VERBOSE:-0} KZ_STATS=${KZ_STATS:-1}

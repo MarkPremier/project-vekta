@@ -186,6 +186,11 @@
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
       ] },
+    {"id": "muzzle_flash", "label": "Muzzle Flash", "help": "PS2 Style takes 3 GB more disk space.", "group": "Picture", "defaults": {"muzzle_flash": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"muzzle_flash": "ps3"}},
+        {"label": "PS2 Style", "set": {"muzzle_flash": "ps2"}}
+      ] },
     {"id": "anisotropic", "label": "Anisotropic Filtering", "group": "Picture", "defaults": {"anisotropic": "game"},
       "choices": [
         {"label": "Original", "set": {"anisotropic": "game"}},
