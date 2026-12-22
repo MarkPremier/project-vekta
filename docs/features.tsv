@@ -39,7 +39,7 @@ pc		Controllers through SDL, with keyboard and mouse at the same time		merged		`
 pc		Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo)		auto			Xbox, PlayStation, Nintendo and generic controllers, with button prompts that follow the device
 pc		Sound output: stereo, 5.1, 7.1		stereo		`speakers`	Stereo, 5.1 or 7.1 sound; game language; skip the opening movie
 pc		Language: system, English (US, UK), French, Spanish		system		`language`; system follows the PC's language, also to the European edition's German, Italian and Dutch	
-pc		Muzzle Flash		PS3 Style		`muzzle_flash = ps2` adapts HD assets for the M82 and stationary ISA machine gun and gives tracers their 30 Hz length at any rate. See [BUILDING.md](BUILDING.md) for cache size and compatibility.	Choose PS3 or PS2 style muzzle flashes
+pc		Muzzle Flash		PS3 Style		`muzzle_flash = ps2` makes the PS2 game's flashes from the HD data, in memory, and gives tracers their 30 Hz length at any rate. See [BUILDING.md](BUILDING.md) for the weapons it covers.	Choose PS3 or PS2 style muzzle flashes
 pc		Skip the opening movie (the logos stay)		off		`intro = off`, `KZ_SKIP_INTRO=1`	
 pc		Statistics overlay (MangoHUD, Linux)		off		`overlay = mangohud`, `KZ_MANGOHUD=1`	
 pc		Quit Game in the Options sub-menu; closing the window waits for a save in progress		on			

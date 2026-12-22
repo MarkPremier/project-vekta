@@ -1,0 +1,183 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mark P <95424852+MarkPremier@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 12:00:00 +0000
+Subject: [PATCH] cellFs: a host hook can give the guest a changed view of a
+ file
+
+Symptom: a host program that wants the title to read changed game data has to
+write a whole second file. For Killzone HD's data_ps3.psarc that is a 3 GB
+copy to change one entry of 79 MB.
+
+Cause: cellFsOpen gives the guest the host file and nothing else, and the
+handlers are private to ppu_fs.cpp, so the host program cannot wrap them.
+
+Fix: ppu_fs_set_view_hook(fn) (ppu_fs_view.h). cellFsOpen for reading and
+cellFsStat ask fn(guest path, host path) for a view: a size and a read
+function. Reads (cellFsRead, cellFsReadWithOffset, cellFsAioRead) then come
+from the view, and cellFsStat, cellFsFstat and a seek from the end use its
+size. The stream's own position is the view's position. NULL (the default)
+means no hook: a run that sets none behaves as before. The raw sys_fs_* calls
+do not know views.
+
+Kept here, not proposed upstream: it exists for the port's Muzzle Flash
+option (port/kz1hd/flash_archive.h).
+Test: tools/tests/test_fs_view.sh.
+---
+diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
+--- a/runtime/ppu/ppu_fs.cpp
++++ b/runtime/ppu/ppu_fs.cpp
+@@ -22,6 +22,7 @@
+ #include "ps3emu/error_codes.h"
+ #include "ps3emu/guest_call.h" /* ps3_invoke_guest: AIO completion is a guest OPD */
+ #include "ps3emu/fs_write_check.h"
++#include "ppu_fs_view.h"
+ /* No SDATA/EDAT decryption in this runtime (sdata_decrypt.h is not used: it holds the format's keys). An NPD file
+  * opened by cellFsSdataOpen takes the "decrypt FAILED" path below; the host gives decrypted files instead. */
+ static inline uint8_t* sdata_decrypt(const uint8_t* d, size_t n, size_t* out_size)
+@@ -260,6 +261,17 @@
+     if (g_fd_dir[fd] && g_fd_dir[fd] != dir) FS_SEEK64(f, 0, SEEK_CUR);
+     g_fd_dir[fd] = dir;
+ }
++/* A host view of a file opened for reading (ppu_fs_view.h). The stream's own position is the view's position: a
++ * read-only stream may stand past the host file's end, so seeks need no second table. */
++static const ppu_fs_view* (*g_fs_view_hook)(const char* guest_path, const char* host_path);
++static const ppu_fs_view* g_fd_view[FS_MAX];
++extern "C" void ppu_fs_set_view_hook(const ppu_fs_view* (*fn)(const char*, const char*)) { g_fs_view_hook = fn; }
++static const ppu_fs_view* fd_view(int fd)
++{
++    return fd >= 0 && fd < FS_MAX ? __atomic_load_n(&g_fd_view[fd], __ATOMIC_ACQUIRE) : nullptr;
++}
++/* fread, or the view's bytes at the stream's position, under the stream's lock (recursive: the AIO forms hold it). */
++static size_t fs_read(int fd, FILE* f, void* dst, size_t n);
+ static char  g_dir_path[FS_MAX][1024];   /* host path per open dir (for readdir stat) */
+ 
+ /* Guest threads open, read and close concurrently (FIOS media threads, audio
+@@ -320,6 +332,29 @@
+     return fd_file(fd);
+ }
+ 
++#ifdef _WIN32
++#  define FS_LOCKFILE(f)   _lock_file(f)
++#  define FS_UNLOCKFILE(f) _unlock_file(f)
++#else
++#  define FS_LOCKFILE(f)   flockfile(f)
++#  define FS_UNLOCKFILE(f) funlockfile(f)
++#endif
++static size_t fs_read(int fd, FILE* f, void* dst, size_t n)
++{
++    const ppu_fs_view* v = fd_view(fd);
++    if (!v) return fread(dst, 1, n, f);
++    FS_LOCKFILE(f);
++    const int64_t pos = FS_TELL64(f);
++    size_t got = 0;
++    if (pos >= 0 && (uint64_t)pos < v->size) {
++        if (n > v->size - (uint64_t)pos) n = (size_t)(v->size - (uint64_t)pos);
++        got = v->read(v, f, (uint64_t)pos, dst, n);
++        FS_SEEK64(f, pos + (int64_t)got, SEEK_SET);
++    }
++    FS_UNLOCKFILE(f);
++    return got;
++}
++
+ /* ---- handlers ---- */
+ static void cellFsOpen(ppu_context* ctx)
+ {
+@@ -377,6 +412,8 @@
+     }
+     int fd = fd_alloc_file(f);
+     if (fd < 0) { fclose(f); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EMFILE; return; }
++    if (g_fs_view_hook && acc != CELL_FS_O_RDWR && acc != CELL_FS_O_WRONLY)
++        __atomic_store_n(&g_fd_view[fd], g_fs_view_hook(gpath, hpath), __ATOMIC_RELEASE);
+     if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
+     g_fd_usm[fd] = (strstr(gpath, ".usm") != nullptr) ? 1 : 0;
+     /* FS_CALLER=1: name the guest function that opened each file. A title whose
+@@ -502,6 +539,7 @@
+         f = g_files[fd];
+         if (f) {
+             if (g_fd_usm[fd] && ps3_env_once("PS3_FSLOG_READS")) fprintf(stderr, "[USMRD] CLOSE usm fd=%d\n", fd);
++            __atomic_store_n(&g_fd_view[fd], (const ppu_fs_view*)nullptr, __ATOMIC_RELEASE);
+             __atomic_store_n(&g_files[fd], (FILE*)nullptr, __ATOMIC_RELEASE);
+             g_fd_usm[fd] = 0; g_fd_dir[fd] = 0;
+         }
+@@ -546,7 +584,7 @@
+     fs_prefault(buf, nbytes);
+     fs_set_dir(fd, f, 1);
+     vm_note_write(buf, (size_t)nbytes);   /* kernel write into guest memory */
+-    size_t n = fread(vm_base + buf, 1, (size_t)nbytes, f);   /* raw bytes, no swap */
++    size_t n = fs_read(fd, f, vm_base + buf, (size_t)nbytes);   /* raw bytes, no swap */
+     vm_note_write_check(n < (size_t)nbytes && ferror(f) && errno == EFAULT, "cellFsRead");
+     /* PS3_FSLOG_EOF=<fd>,<bytes>: report end-of-file past <bytes> on one descriptor.
+      * The intro cinematic is 28 seconds and this port renders it at a few frames
+@@ -710,6 +748,7 @@
+     if (wh > CELL_FS_SEEK_END) { ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EINVAL; return; }
+     int worigin = (wh == CELL_FS_SEEK_END) ? SEEK_END : (wh == CELL_FS_SEEK_CUR) ? SEEK_CUR : SEEK_SET;
+     const int64_t before = FS_TELL64(f);
++    if (const ppu_fs_view* v = fd_view(fd); v && worigin == SEEK_END) { off += (int64_t)v->size; worigin = SEEK_SET; }
+     if (FS_SEEK64(f, off, worigin) != 0) {
+         if (before >= 0) FS_SEEK64(f, before, SEEK_SET);
+         ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EINVAL; return;
+@@ -752,6 +791,8 @@
+         ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_ENOENT; return;
+     }
+     if (ps3_env_once("PS3_FSLOG")) fprintf(stderr, "[fs] stat '%s' -> OK (size=%lld)\n", gpath, (long long)st.st_size);
++    if (g_fs_view_hook && !(st.st_mode & S_IFDIR))
++        if (const ppu_fs_view* v = g_fs_view_hook(gpath, hpath)) st.st_size = (int64_t)v->size;
+     uint32_t mode = (st.st_mode & S_IFDIR) ? (CELL_FS_S_IFDIR | 0x1FF)
+                                            : (CELL_FS_S_IFREG | 0x1B6);
+     /* The file's own times; they used to be written as 0 (1970), and a title
+@@ -775,6 +816,7 @@
+     FS_SEEK64(f, 0, SEEK_END);
+     int64_t sz = FS_TELL64(f);
+     FS_SEEK64(f, cur, SEEK_SET);
++    if (const ppu_fs_view* v = fd_view(fd)) sz = (int64_t)v->size;
+     /* FS_FSTAT_CAP=<bytes>: DIAGNOSTIC. Report a smaller size than the file
+      * has. You Don't Know Jack reads a 100 KB archive whole but only probes
+      * (open/fstat/close) its 500 KB and 2.4 MB ones; if that branch is driven
+@@ -1158,7 +1200,7 @@
+         if (HOST_FSEEK64(f, offset) == 0) {
+             if (!write) vm_note_write(buf, (size_t)size);   /* kernel write into guest memory */
+             n = write ? fwrite(vm_base + buf, 1, (size_t)size, f)
+-                      : fread(vm_base + buf, 1, (size_t)size, f);
++                      : fs_read(fd, f, vm_base + buf, (size_t)size);
+             if (!write) vm_note_write_check(n < (size_t)size && ferror(f) && errno == EFAULT, "cellFs aio read");
+         }
+         if (write) fflush(f);
+@@ -1211,7 +1253,7 @@
+     const int64_t pos = (int64_t)HOST_FTELL64(f);
+     if (HOST_FSEEK64(f, offset) == 0)
+         n = write ? fwrite(vm_base + buf, 1, (size_t)size, f)
+-                  : fread(vm_base + buf, 1, (size_t)size, f);
++                  : fs_read(fd, f, vm_base + buf, (size_t)size);
+     if (pos >= 0) HOST_FSEEK64(f, pos);
+     HOST_UNLOCKFILE(f);
+     if (ps3_env_once("PS3_FSLOG"))
+diff --git a/runtime/ppu/ppu_fs_view.h b/runtime/ppu/ppu_fs_view.h
+new file mode 100644
+--- /dev/null
++++ b/runtime/ppu/ppu_fs_view.h
+@@ -0,0 +1,23 @@
++/* A host view of a guest file: the host program gives the guest other bytes than the file on disk holds, with nothing
++ * written to disk. ppu_fs_set_view_hook(fn): cellFsOpen (read only) and cellFsStat call fn(guest path, host path);
++ * NULL means the file as it is. A view must stay valid until the process ends. cellFs reads only: the raw sys_fs_*
++ * calls on such a descriptor still see the host file. */
++#ifndef PPU_FS_VIEW_H
++#define PPU_FS_VIEW_H
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct ppu_fs_view {
++    uint64_t size;   /* what cellFsStat, cellFsFstat and a seek from the end report */
++    /* n bytes at pos (never past size) into dst; the count given. May seek f, the host file: the caller holds the
++     * stream's lock and sets its position afterwards. */
++    size_t (*read)(const struct ppu_fs_view* v, FILE* f, uint64_t pos, void* dst, size_t n);
++} ppu_fs_view;
++void ppu_fs_set_view_hook(const ppu_fs_view* (*fn)(const char* guest_path, const char* host_path));
++#ifdef __cplusplus
++}
++#endif
++#endif
+-- 
+2.43.0

@@ -170,15 +170,15 @@ files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are 
 
 **Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
 applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
-PS2 Style adapts the M82 and stationary ISA machine gun effects from your HD assets. Every weapon's flash
+PS2 Style changes the pistol, SMG, M82, chain gun, squad cannon, the stationary ISA machine gun and the Helghast LAR,
+LMG, pistol and sniper rifle. The Helghast grenade pistol loses its flash, as on the PS2. Every weapon's flash
 pictures keep their 30 Hz time at any frame rate; the game otherwise shows each for one frame.
 Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
 
-With PS2 Style saved, the launcher and `tools/play.sh` make a second archive in `work/vfs-flash` before the game
-starts: about 3 GB, and another 3 GB while an old one is replaced. PS3 Style makes none, and its next start deletes
-the one PS2 Style left. The original archive stays unchanged. No PS2 disc or extra Python packages
-are needed. Only the tested HD weapons lump is supported. On a cache error or unsupported lump, the launcher
-warns and uses the original archive. With that archive or a direct executable launch, only PS3 Style is available.
+The flashes are made from your own HD data as the game opens its archive (about half a second and 80 MB of memory);
+nothing is written to disk, and no PS2 disc is needed. It works however the game is started. Only the tested weapons
+file (`AllWeapons.Default.core`) is supported: with another one the log says so, and the flashes and the tracers stay
+PS3 Style.
 
 Headless runs for tests: `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG`, with `PAD_SCRIPT="seconds:buttons,..."`
 for scripted input (see `tools/run.sh` and `docs/dev/testing.md`).

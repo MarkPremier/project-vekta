@@ -2,7 +2,6 @@
 # (CI runs it on every push and pull request). .sh runs with bash, .py with python3. A runtime fix comes with a test
 # here that fails without it (AGENTS.md, "Build and test").
 tools/tests/test_patch_series.py
-tools/tests/test_muzzle_flash.py
 tools/tests/test_features.py
 tools/tests/test_switches.py
 tools/tests/test_report_json.py
@@ -89,6 +88,8 @@ tools/tests/test_fit_scale.sh
 tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
 tools/tests/test_tracer_tail.sh
+tools/tests/test_flash_archive.sh
+tools/tests/test_fs_view.sh
 tools/tests/test_flip_phase.sh
 tools/tests/test_flip_late.sh
 tools/tests/test_flip_lock30.sh

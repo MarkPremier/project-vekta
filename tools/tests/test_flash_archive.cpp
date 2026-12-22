@@ -1,0 +1,134 @@
+/* PS2 Style's view of the game archive (port/kz1hd/flash_archive.h) on an archive made here: the changed entry grows by
+ * several blocks, every other entry reads as before, and a file that does not fit is refused. No game data: the change
+ * itself (flash_core.h) is only checked to refuse a file it does not know. */
+#include "flash_core.h"
+
+static int fails;
+#define EXPECT(c, what) do { if (c) printf("ok   %s\n", what); else { fprintf(stderr, "FAIL: %s\n", what); fails++; } } while (0)
+
+static FlashBytes noise(size_t n, unsigned seed)   /* half of it does not compress */
+{
+    FlashBytes b(n);
+    for (size_t i = 0; i < n; i++) { seed = seed * 1103515245u + 12345u; b[i] = i / 70000 % 2 ? (uint8_t)(seed >> 16) : (uint8_t)(i / 100); }
+    return b;
+}
+
+static void save(const std::string& path, const FlashBytes& b)
+{
+    FILE* f = fopen(path.c_str(), "wb");
+    fwrite(b.data(), 1, b.size(), f);
+    fclose(f);
+}
+
+static FlashBytes archive(const std::vector<FlashBytes>& entries)
+{
+    FlashBytes rows, sizes, data;
+    auto be = [](FlashBytes& b, uint64_t v, int n) { b.resize(b.size() + n); flash_put(&b[b.size() - n], v, n); };
+    size_t blocks = 0;
+    for (const auto& e : entries) blocks += (e.size() + 65535) / 65536;
+    const size_t toc = 32 + 30 * entries.size() + 2 * blocks;
+    for (const auto& e : entries) {
+        rows.resize(rows.size() + 16);
+        be(rows, sizes.size() / 2, 4); be(rows, e.size(), 5); be(rows, toc + data.size(), 5);
+        for (size_t p = 0; p < e.size(); p += 65536) {
+            const size_t n = std::min<size_t>(65536, e.size() - p);
+            FlashBytes z(compressBound(n));
+            uLongf k = z.size();
+            compress(z.data(), &k, &e[p], n);
+            if (k < n) { data.insert(data.end(), z.begin(), z.begin() + k); be(sizes, k, 2); }
+            else { data.insert(data.end(), &e[p], &e[p] + n); be(sizes, n % 65536, 2); }
+        }
+    }
+    FlashBytes out = { 'P', 'S', 'A', 'R', 0, 1, 0, 4, 'z', 'l', 'i', 'b' };
+    be(out, toc, 4); be(out, 30, 4); be(out, entries.size(), 4); be(out, 65536, 4); be(out, 0, 4);
+    for (const FlashBytes* b : { &rows, &sizes, &data }) out.insert(out.end(), b->begin(), b->end());
+    return out;
+}
+
+/* Entry i, read the way the format says, not with FlashArchive's reader. */
+static FlashBytes unpack(const FlashBytes& a, int i)
+{
+    const uint8_t* r = &a[32 + 30 * i];
+    const uint8_t* size = &a[32 + 30 * flash_be(&a[20], 4) + 2 * flash_be(r + 16, 4)];
+    const uint64_t len = flash_be(r + 20, 5);
+    uint64_t at = flash_be(r + 25, 5);
+    FlashBytes out;
+    for (; out.size() < len; size += 2) {
+        const size_t n = flash_be(size, 2) ? flash_be(size, 2) : 65536;
+        FlashBytes b(65536);
+        uLongf k = b.size();
+        if (at + n > a.size()) return {};
+        if (uncompress(b.data(), &k, &a[at], n) == Z_OK) out.insert(out.end(), b.begin(), b.begin() + k);
+        else out.insert(out.end(), &a[at], &a[at] + n);
+        at += n;
+    }
+    return out;
+}
+
+static std::string refusal(const std::string& path, const std::function<void(FlashBytes&)>& edit)
+{
+    FILE* f = fopen(path.c_str(), "rb");
+    std::string what;
+    try { FlashArchive().build(f, "allweapons.default.core", edit); } catch (const std::exception& e) { what = e.what(); }
+    fclose(f);
+    return what;
+}
+
+int main(int, char** argv)
+{
+    const std::string dir = argv[1], path = dir + "/a.psarc";
+    const char list[] = "/a/first.bin\n/Cores/AllWeapons.Default.core\n/z/last.bin";
+    std::vector<FlashBytes> e = { FlashBytes(list, list + sizeof list - 1), noise(200000, 1), noise(150000, 2), noise(300001, 3) };
+    const FlashBytes original = archive(e);
+    save(path, original);
+
+    for (size_t grow : { (size_t)0, (size_t)10, (size_t)46608, (size_t)400000 }) {   /* 46608: up to a whole block */
+        FlashBytes changed = e[2];
+        const FlashBytes more = noise(grow, 9);
+        changed.insert(changed.begin() + 777, more.begin(), more.end());
+        changed[5] ^= 1;
+        FILE* f = fopen(path.c_str(), "rb");
+        FlashArchive a;
+        a.build(f, "allweapons.default.core", [&](FlashBytes& b) { if (b == e[2]) b = changed; });
+        FlashBytes all(a.size + 100);
+        const size_t n = a.read(f, 0, all.data(), all.size());
+        all.resize(n);
+        printf("grown by %zu\n", grow);
+        EXPECT(n == a.size, "a read past the end stops at the end");
+        EXPECT(unpack(all, 0) == e[0] && unpack(all, 1) == e[1] && unpack(all, 3) == e[3], "the other entries are as before");
+        EXPECT(unpack(all, 2) == changed, "the changed entry reads back");
+        bool same = true;
+        for (size_t p = 0; p < n; p += 997) {
+            uint8_t b[4001];
+            const size_t k = a.read(f, p, b, sizeof b);
+            same = same && k == std::min(sizeof b, n - p) && !memcmp(b, &all[p], k);
+        }
+        EXPECT(same, "reads at any place give the same bytes");
+        EXPECT(a.read(f, a.size, all.data(), 1) == 0, "nothing at the end");
+        fclose(f);
+    }
+    FILE* f = fopen(path.c_str(), "rb");
+    FlashBytes now(original.size() + 1);
+    now.resize(fread(now.data(), 1, now.size(), f));
+    fclose(f);
+    EXPECT(now == original, "the player's file is as it was");
+
+    auto nothing = [](FlashBytes&) {};
+    EXPECT(refusal(path, FlashCore::edit) == "unsupported AllWeapons.Default.core", "an unknown core is refused");
+    std::vector<FlashBytes> other = e;
+    other[0][10] = 'X'; other[0][25] = 'X';
+    save(path, archive(other));
+    EXPECT(refusal(path, nothing) == "the entry is missing", "an archive without the entry is refused");
+    FlashBytes cut = original;
+    cut.resize(flash_be(&original[32 + 60 + 25], 5) + 100);
+    save(path, cut);
+    EXPECT(!refusal(path, nothing).empty(), "a cut archive is refused");
+    cut.resize(20);
+    save(path, cut);
+    EXPECT(!refusal(path, nothing).empty(), "a cut header is refused");
+    cut = original;
+    cut[0] = 'X';
+    save(path, cut);
+    EXPECT(refusal(path, nothing) == "unsupported archive", "another format is refused");
+    return fails != 0;
+}

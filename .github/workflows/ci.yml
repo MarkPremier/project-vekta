@@ -39,7 +39,7 @@ jobs:
           PATH="$RUNNER_TEMP/lint/bin:$PATH" RUFF_FORMAT=github bash tools/lint.sh
       - name: bubblewrap for the sandbox test, SDL2 for ps3recomp's own tests and the pad test, qemu-user for the CPU check's test
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap libsdl2-dev qemu-user >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap libsdl2-dev qemu-user zlib1g-dev >/dev/null
           # Ubuntu's AppArmor blocks unprivileged user namespaces, which bwrap needs; this runner is thrown away after
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: The pinned Zig, which builds the CPU check's static baseline program for the emulated Nehalem
@@ -105,7 +105,7 @@ jobs:
         run: bash tools/ps3recomp-patched.sh
       - name: bubblewrap, SDL2 and qemu-user, as in the checks job
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap libsdl2-dev qemu-user >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap libsdl2-dev qemu-user zlib1g-dev >/dev/null
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: The pinned Zig (the CPU check's baseline program)
         run: python3 tools/release/fetch_toolchain.py --only zig --cache "$RUNNER_TEMP/toolchain-cache"

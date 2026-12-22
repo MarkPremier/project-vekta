@@ -622,10 +622,6 @@ def play(root, argv, cwd, env, log):
         sess = sessions.begin(work, version, env.get("KZ_STARTED_BY", ""))
     except OSError:
         sess = None
-    import muzzle_flash
-    mount = muzzle_flash.choose(env, notify, cwd)
-    if mount:
-        env = dict(env, PS3_VFS_ROOT=mount)
     before = sessions.report_files(work)
     t0 = time.monotonic()
     rc = run(argv, cwd, env, log)
