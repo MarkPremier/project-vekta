@@ -716,14 +716,16 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
  * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
- * and crosshair, its post-processing, no upscaler; the others keep the
- * picture widescreen. */
+ * and crosshair, its post-processing and foliage, no upscaler; the others
+ * keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
-static const int kPresetKeys = 15;
+static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
+static const int kPresetKeys = 16;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
-                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { nullptr, nullptr } } },
+                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
+                       { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -751,6 +753,7 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     aspect_apply();
     aniso_apply();
     temporal_apply();
+    foliage_apply();
     s_deps_dirty = true; }
 /* The trophy notice's rows (trophy_notice.cpp): the card, and its sound while the card is on. */
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
@@ -763,8 +766,7 @@ static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t
  * (0xCC) and the smaller mips lose most leaves to it (patch 2121). */
 static void get_foliage(ppu_context* c) { attr_log("get_foliage", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["foliage"] == "ps2"; }
 static void set_foliage(ppu_context* c) { attr_log("set_foliage", c); if ((int32_t)c->gpr[5] != 2) return;
-    s_ini["foliage"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write();
-    rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
+    s_ini["foliage"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); foliage_apply(); }
 
 static void get_intro(ppu_context* c) { attr_log("get_intro", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["intro"] != "off"; }
 static void set_intro(ppu_context* c) { attr_log("set_intro", c); if ((int32_t)c->gpr[5] != 2) return;
