@@ -170,8 +170,8 @@ files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are 
 
 **Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
 applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
-PS2 Style changes the pistol, SMG, M82, chain gun, squad cannon, the stationary ISA machine gun and the Helghast LAR,
-LMG, pistol and sniper rifle. The Helghast grenade pistol loses its flash, as on the PS2. Every weapon's flash
+PS2 Style changes the flashes of all guns, those of the other characters and the vehicles included: they show the
+flames and not the thin streaks. The Helghast grenade pistol loses its flash, as on the PS2. Every weapon's flash
 pictures keep their 30 Hz time at any frame rate; the game otherwise shows each for one frame.
 Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
 

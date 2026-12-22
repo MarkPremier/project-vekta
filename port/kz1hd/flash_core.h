@@ -1,10 +1,10 @@
 /*
  * ENHANCEMENT: PS2 Style muzzle flashes, made at start from the player's own AllWeapons.Default.core. The HD release
  * still has the shapes and pictures of the PS2 flashes: a flare is a few flame panels, an end cap across the barrel and
- * long streaks along it. The HD materials show mostly the streaks. PS2 Style gives the flames and the cap, without the
- * streaks, the material of the M82's HD flash (it draws a panel solid) and textures made from the HD flares, and points
- * the weapons at them. All of the original objects stay as they are; the new ones get IDs and GUIDs of their own. See docs/BUILDING.md, "5. Play". Offsets and IDs belong to this one file, so its
- * SHA-256 is checked first.
+ * long streaks along it. The HD shaders show mostly the streaks. PS2 Style gives the flash materials a corrected copy of
+ * these shaders. The M82, whose HD flash is another one, and the mounted gun get flames of the material of the M82's HD
+ * flash (it draws a panel solid) with textures made from the HD flares. The new objects get IDs and GUIDs of their own.
+ * See docs/BUILDING.md, "5. Play". Offsets and IDs belong to this one file, so its SHA-256 is checked first.
  */
 #ifndef KZ_FLASH_CORE_H
 #define KZ_FLASH_CORE_H
@@ -180,8 +180,8 @@ private:
             }
     }
 
-    /* A 4x4 block as DXT5. `key` is the channel with the flare's shape: red in a warm one, blue in a cold one. */
-    static void dxt5(const Pixel* p, int stride, int key, FlashBytes& out)
+    /* A 4x4 block as DXT5. Red has the flare's shape. */
+    static void dxt5(const Pixel* p, int stride, FlashBytes& out)
     {
         Pixel hi = p[0], lo = p[0];
         for (int i = 0; i < 16; i++)
@@ -194,7 +194,7 @@ private:
         for (int i = 0; i < 16; i++) {   /* the two ends come first in the format, then the steps between them */
             const Pixel& q = p[i / 4 * stride + i % 4];
             const int a = (int)nearbyint(7.0 * (hi[3] - q[3]) / std::max(1, hi[3] - lo[3]));
-            const int c = (int)nearbyint(3.0 * (hi[key] - q[key]) / std::max(1, hi[key] - lo[key]));
+            const int c = (int)nearbyint(3.0 * (hi[0] - q[0]) / std::max(1, hi[0] - lo[0]));
             alpha |= (uint64_t) "\0\2\3\4\5\6\7\1"[a] << 3 * i;
             color |= (uint32_t) "\0\2\3\1"[c] << 2 * i;
         }
@@ -210,13 +210,12 @@ private:
     }
 
     /* A material that draws flare `id` solid: a copy of the M82 flash's `material` and of its 512x512 texture.
-     * An opacity of 255 leaves the flare's shape to its own black background.
      * ASSUMPTION: gain and opacity are matched by eye to the PS2 game's brightness. */
-    uint32_t solid(uint32_t material, uint32_t id, const double (&gain)[3], int opacity, int key = 0, bool two_sided = false)
+    uint32_t solid(uint32_t material, uint32_t id, const double (&gain)[3], int opacity)
     {
         std::vector<Pixel> px = flare(id);
         for (Pixel& p : px) {
-            p[3] = opacity == 255 ? 255 : std::min(255, p[key] * opacity);
+            p[3] = std::min(255, p[0] * opacity);
             for (int k = 0; k < 3; k++) p[k] = std::min(255, (int)(p[k] * gain[k]));
         }
         FlashBytes m = body(material);
@@ -231,12 +230,11 @@ private:
                 for (int y = 0; y < dim; y++) mip[dim * y + x] = line[y];
             }
             for (int y = 0; y < dim; y += 4)
-                for (int x = 0; x < dim; x += 4) dxt5(&mip[dim * y + x], dim, key, mips);
+                for (int x = 0; x < dim; x += 4) dxt5(&mip[dim * y + x], dim, mips);
         }
         flash_require(mips.size() == 349504, "unexpected texture size");
         std::copy(mips.begin(), mips.end(), t.begin() + 72);
         put(m, 32, clone(base, t));
-        if (two_sided) m[57] = 2;
         return clone(material, m);
     }
 
@@ -370,7 +368,7 @@ private:
                 v[k].z = (float)(v[k].z * s);
                 if (!smoke) v[k].y = (float)(base + 1.6 * ((double)v[k].y - base));
             }
-            FlashBytes m = mesh_of(old, v, FlashBytes(old.begin() + 184, old.end()), smoke ? word(src, 68) : mat[i], true);
+            FlashBytes m = mesh_of(old, v, FlashBytes(old.begin() + 184, old.end()), smoke ? clone(word(src, 68), body(word(src, 68))) : mat[i], true);   /* the smoke keeps its HD shader */
             set_box(m, v);
             mesh[i] = clone(hd[i], m);
         }
@@ -378,7 +376,6 @@ private:
 
         /* The mounted gun shares its flash with the APC. It gets one of its own. */
         std::map<uint32_t, uint32_t> turret;
-        turret[31973094] = as_on_ps2(31973094);   /* its smoke */
         turret[31973138] = flame(31973138, { 0, 1, 2, 5 }, mat[2], false);
         turret[31973116] = flame(31973116, { 0, 1, 2, 5 }, mat[3], false);
 
@@ -397,114 +394,34 @@ private:
         point(49843248, WORLD, 28088282, regroup(28088282, turret));
     }
 
-    /* Flash mesh `id` as the PS2 draws it. The HD file has the PS2's shapes and pictures unchanged; its AlphaAdd parts
-     * only look thinner because of their HD shader. Those parts get a material that draws them solid from both sides.
-     * The smoke after a flash (AlphaBlend) keeps its material and loses its edge-on panels: a cross behind the flash.
-     * ASSUMPTION: the PS2 fades these panels by how squarely they face the camera (their materials ask for something the
-     * M82's do not, and its pictures show no panel edge-on). The camera is taken to be behind the gun, along y. */
-    uint32_t as_on_ps2(uint32_t id)
-    {
-        const FlashBytes src = body(id);
-        FlashBytes m(src.begin(), src.begin() + 68);
-        size_t p = 68;
-        uint32_t written = 0;
-        bool changed = false;
-        for (uint32_t part = 0, parts = word(src, 64); part < parts; part++) {
-            const uint32_t material = word(src, p), n = word(src, p + 4), format = word(src, p + 8);
-            const size_t stride = format == 193 ? 32 : format == 161 ? 24 : 0, vertices = p + 16, index = vertices + stride * (size_t)n;
-            flash_require(stride != 0, "unexpected flare mesh");
-            const uint32_t count = word(src, index);
-            const size_t next = index + 8 + 2 * (size_t)count + 16;
-            flash_require(next <= src.size(), "short flare mesh");
-            const int blend = body(material)[44];
-            if (blend == ALPHA_ADD || blend == ALPHA_BLEND) {
-                flash_require(format == 193 && n % 4 == 0 && count == n / 4 * 6, "unexpected flare mesh");
-                std::map<int, std::vector<uint32_t>> facing;   /* panels by brightness, in twentieths */
-                for (uint32_t q = 0; q < n / 4; q++)
-                    if (const int f = (int)lround(20 * along_y(src, vertices + 128 * (size_t)q))) facing[f].push_back(q);
-                for (const auto& f : facing) {
-                    add(m, blend == ALPHA_ADD ? faded(word(body(material), 32), f.first) : material);
-                    add(m, (uint32_t)f.second.size() * 4);
-                    add(m, 129u);   /* position and texture coordinates */
-                    add(m, word(src, p + 12));
-                    for (uint32_t q : f.second)
-                        for (size_t v = vertices + 128 * (size_t)q, e = v + 128; v < e; v += 32) {
-                            m.insert(m.end(), src.begin() + v, src.begin() + v + 12);
-                            m.insert(m.end(), src.begin() + v + 24, src.begin() + v + 32);
-                        }
-                    add(m, (uint32_t)f.second.size() * 6);
-                    add(m, word(src, index + 4));
-                    for (uint32_t i = 0; i < f.second.size(); i++)
-                        for (uint32_t k = 0; k < 6; k++) {
-                            const unsigned v = (unsigned)flash_be(&src[index + 8 + 2 * (6 * (size_t)f.second[i] + k)], 2);
-                            flash_require(v / 4 == f.second[i], "unexpected flare mesh");
-                            add16(m, 4 * i + v % 4);
-                        }
-                    m.insert(m.end(), src.begin() + next - 16, src.begin() + next);
-                    written++;
-                }
-                changed = true;
-            } else {
-                m.insert(m.end(), src.begin() + p, src.begin() + next);
-                written++;
-            }
-            p = next;
-        }
-        if (!changed) return id;
-        put(m, 64, written);
-        pad(m);
-        return clone(id, m);
-    }
-    enum { ALPHA_BLEND = 5, ALPHA_ADD = 8 };   /* the materials' blend modes; the glow discs are 3, Add */
-
-    /* How squarely the panel at p faces along y: 1 across it, 0 edge-on. */
-    static double along_y(const FlashBytes& b, size_t p)
-    {
-        double e[2][3];
-        for (int i = 0; i < 2; i++)
-            for (int k = 0; k < 3; k++) e[i][k] = (double)real(b, p + 32 * (i + 1) + 4 * k) - real(b, p + 4 * k);
-        const double x = e[0][1] * e[1][2] - e[0][2] * e[1][1], y = e[0][2] * e[1][0] - e[0][0] * e[1][2], z = e[0][0] * e[1][1] - e[0][1] * e[1][0];
-        return fabs(y) / std::max(1e-12, sqrt(x * x + y * y + z * z));
-    }
-
-    std::map<std::pair<uint32_t, int>, uint32_t> fades;
-    uint32_t faded(uint32_t texture, int twentieths)
-    {
-        uint32_t& made = fades[{ texture, twentieths }];
-        if (!made) {
-            const double g = 0.75 * twentieths / 20, gain[3] = { g, g, g };   /* ASSUMPTION: matched to pictures of the PS2 game */
-            made = solid(26253854, texture, gain, 255, texture == 47045984 || texture == 47047972 ? 0 : 2, true);
-        }
-        return made;
-    }
-    uint32_t group_as_on_ps2(uint32_t id)
-    {
-        std::map<uint32_t, uint32_t> with;
-        for (uint32_t s : list(id, 4, 52))
-            for (uint32_t f : list(s, 0, 36))
-                if (!with.count(f)) with[f] = as_on_ps2(f);
-        return regroup(id, with);
-    }
-
+    /* Every other flash. The HD file has the PS2's shapes and pictures unchanged; only the vertex shaders of their
+     * materials differ: they give a panel the strength 0.5 + 0.5 * facing, so one seen edge-on, a streak, still shows
+     * at half strength and one seen from behind not at all. These copies use gain * |facing| instead. The view does not
+     * matter, so the flashes of the other characters and of the vehicles are right as well. Only flashes use them.
+     * ASSUMPTION: the PS2's formula and the gain, from pictures of it: no panel shows edge-on. */
     void other_weapons()
     {
-        struct Use { uint32_t weapon; int view; };
-        const struct { uint32_t group; std::vector<Use> uses; } flashes[] = {
-            { 43650062, { { 30226816, FIRST_PERSON } } },                                    /* pistol */
-            { 28077042, { { 29094192, FIRST_PERSON } } },                                    /* SMG */
-            { 28081462, { { 31279364, FIRST_PERSON } } },                                    /* chain gun */
-            { 28088282, { { 34954722, WORLD }, { 34954852, WORLD } } },                      /* squad cannon */
-            { 36363752, { { 49864048, WORLD }, { 49864048, FIRST_PERSON },                   /* Helghast LAR */
-                          { 49866648, WORLD }, { 57721060, WORLD } } },                      /* Helghast LMG, pistol */
-            { 56676972, { { 57718460, WORLD }, { 57718460, FIRST_PERSON } } },               /* Helghast sniper rifle */
-            { 56678532, { { 57721190, WORLD } } },                                           /* Helghast pistol, secondary */
-        };
-        for (const auto& f : flashes) {
-            const uint32_t now = group_as_on_ps2(f.group);
-            for (const Use& u : f.uses) point(u.weapon, u.view, f.group, now);
+        std::map<uint32_t, uint32_t> now;
+        for (uint32_t id : { FLASH_VS, SMOKE_VS }) {
+            FlashBytes v = body(id);
+            static const uint8_t was[16] = { 0x40, 0x1f, 0x9c, 0x6c, 0x01, 0x1d, 0x20, 0x00, 0x02, 0x80, 0x00, 0xc0, 0x00, 0x61, 0x1f, 0x85 };
+            static const uint8_t is[16] = { 0x40, 0x3f, 0x9c, 0x6c, 0x00, 0x9d, 0x20, 0x00, 0x02, 0x80, 0x00, 0xc0, 0x00, 0x61, 0x1f, 0x85 };
+            const size_t c = 40 + 760, last = 40 + 848 + 336 - 16;   /* MAD o1.x, r1.x, c.x, c.x -> MUL o1.x, |r1.x|, c.x */
+            flash_require(v.size() >= last + 16 && !memcmp(&v[last], was, 16) && real(v, c) == 0.5f, "unexpected flash shader");
+            memcpy(&v[last], is, 16);
+            put(v, c, id == FLASH_VS ? 0.75f : 1.0f);
+            now[id] = clone(id, v);
         }
+        int materials = 0;
+        for (const auto& o : objects) {
+            if (o.second.size != 128) continue;   /* a material of this kind */
+            const auto to = now.find(word(d, o.second.pos + 100));
+            if (to != now.end()) { put(d, o.second.pos + 100, to->second); materials++; }
+        }
+        flash_require(materials == 39, "unexpected flash materials");
         /* The Helghast grenade pistol shows no flash on the PS2. */
         point(49867038, WORLD, 28088962, 0);
     }
+    enum { FLASH_VS = 46887104, SMOKE_VS = 45156228 };
 };
 #endif
