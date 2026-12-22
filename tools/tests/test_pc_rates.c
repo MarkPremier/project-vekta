@@ -31,15 +31,21 @@ int main(void)
            "Unlimited (0): a 1000 Hz clock, a tick per ms of the game's timer");
     EXPECT(pc_tick_hz(5000) == 1000 && pc_tick_hz(-1) == 30, "an odd value: at most 1000, below 0 the game's 30");
 
-    {   /* a 30 Hz flash picture (33.3 ms) keeps its time, whatever the PC draws */
-        int good = 1;
-        for (int fps = 30; fps <= 240; fps++) {
-            const double ms = 1000.0 * pc_flash_repeats[pc_flash_variant(fps)] / fps;
-            good &= ms > 22.0 && ms < 45.0;
+    {   /* a PS2 Style flash of three pictures: 100 ms from its first frame at any rate, each picture 33.3 ms */
+        int good = 1, whole = 1;
+        for (int fps = 30; fps <= 1000; fps++) {
+            const double dt = 1.0 / fps;
+            int n[3] = { 1, 0, 0 };   /* the first frame shows the first picture */
+            unsigned p = 0;
+            for (int i = 1; p < 3; i++) { p = pc_flash_picture(p, i * dt, dt); if (p < 3) n[p]++; }
+            for (int i = 0; i < 3; i++) good &= fabs(n[i] * dt - 1 / 30.0) <= dt + 1e-9;
+            good &= fabs((n[0] + n[1] + n[2]) * dt - 0.1) <= dt / 2 + 1e-9;
+            if (fps % 30 == 0) whole &= n[0] == fps / 30 && n[1] == fps / 30 && n[2] == fps / 30;
         }
-        for (int fps = 30; fps <= 180; fps += 30) good &= pc_flash_repeats[pc_flash_variant(fps)] == fps / 30;
-        EXPECT(good, "PS2 Style flash: 22 to 45 ms a picture from 30 to 240 fps, 33.3 at 30, 60, ... 180");
-        EXPECT(pc_flash_variant(0) == 0 && pc_flash_variant(1000) == PC_FLASH_VARIANTS - 1, "PS2 Style flash: the ends");
+        EXPECT(good, "PS2 Style flash: 100 ms to half a frame at every rate from 30 to 1000 fps");
+        EXPECT(whole, "PS2 Style flash: the pictures are equally long at multiples of 30");
+        EXPECT(pc_flash_picture(0, 0.05, 0.05) == 1 && pc_flash_picture(1, 0.15, 0.05) == 2,
+               "PS2 Style flash: at 20 fps no picture is skipped");
     }
 
     const double pitch = KZ_LOOK_PITCH_DEG_PER_COUNT * KZ_LOOK_PITCH_SCALE;

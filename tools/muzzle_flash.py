@@ -13,8 +13,6 @@ import kzbuild
 
 FLARE = b"models/weapons/player/m_82_modular_system/effects/flare/model.coretext"
 BLOCK = 65536
-# How often each 30 Hz flash frame is shown, per variant: port/kz1hd/pc_rates.h, pc_flash_repeats.
-REPEATS = (1, 2, 3, 4, 5, 6, 8)
 
 
 def require(ok, message):
@@ -283,7 +281,7 @@ def edit_core(data):
     dim, bright, smoke = (adapted_meshes[k] for k in (26253656, 26253612, 26253524))
     rifle_frames = ((dim, dim, dim, smoke), (bright, bright, bright, smoke), (dim, bright, smoke))
 
-    def variant(group, repeat, mounted=False):
+    def adapted(group):
         original = body(group)
         ids = []
         for i in range(3 if group == 28077082 else word_at(original, 4)):
@@ -295,45 +293,28 @@ def edit_core(data):
                 if i == 2:
                     struct.pack_into(">f", seq, 20, 2.0)
                     put(seq, 32, 0x009FFFFF)
-            elif mounted:
+            else:
                 frames = [turret.get(k, k) for k in frames]
-            elif repeat == 1:
-                ids.append(key)
-                continue
-            frames = [k for k in frames for _ in range(repeat)]
             seq = seq[:36]
             put(seq, 0, len(frames))
             seq.extend(struct.pack(">" + str(len(frames)) + "I", *frames))
             seq.extend(bytes(-len(seq) % 16))
             ids.append(clone(key, seq))
-        return clone(group, group_body(original, ids))
-
-    def group_body(original, ids):
         buf = original[:52]
         put(buf, 4, len(ids))
         buf.extend(struct.pack(">" + str(len(ids)) + "I", *ids))
         buf.extend(bytes(-len(buf) % 16))
         return buf
 
-    # MultiMuzzleFlashResource derives from MuzzleFlashResource. The original
-    # preload walk visits every child. The shot selector in pcoptions.cpp
-    # delegates to one child, preserving the game's own random selection.
-    for key in multi:
-        original = body(key)
-
-        def choices(mounted):
-            # The original's place has no room for all of them: it holds one child, the group of the variants.
-            variants = [variant(key, repeat, mounted) for repeat in REPEATS]
-            return group_body(original, [clone(key, group_body(original, variants))])
-
-        if key == 28088282:
-            weapon = objects[49843248][2]
-            require(word(weapon + 432) == key, "unexpected emplacement effect")
-            put(data, weapon + 432, clone(key, choices(True)))
-        wrapper = choices(False)
-        _, row, pos, size = objects[key]
-        require(len(wrapper) <= size, "short group")
-        data[pos : pos + size] = wrapper.ljust(size, b"\0")
+    # Other weapons keep their flashes. The emplacement gets a group of its own, as the APC uses the same one.
+    require(28077082 in multi and 28088282 in multi, "missing flash groups")
+    group = adapted(28077082)
+    _, _, pos, size = objects[28077082]
+    require(len(group) <= size, "short group")
+    data[pos : pos + size] = group.ljust(size, b"\0")
+    weapon = objects[49843248][2]
+    require(word(weapon + 432) == 28088282, "unexpected emplacement effect")
+    put(data, weapon + 432, clone(28088282, adapted(28088282)))
 
     for h, r, end in reversed(groups):
         copies = [(meta, buf) for group, meta, buf in added.values() if group == h]

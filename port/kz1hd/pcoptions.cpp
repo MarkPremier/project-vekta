@@ -294,15 +294,6 @@ static void post_load(void)
  * aspect setting's (both followed while running, aspect_apply). Within 0.01 of
  * 16:9 it is the game's own, so a 16:9 picture is the game's exactly. */
 static long long now_ms(void);
-static std::atomic<int> s_drawn_fps{60};   /* the frames the game drew, per second, over the last half second */
-static void drawn_fps_update(long long t)
-{
-    static long long since; static unsigned from;
-    const unsigned n = cellGcm_flip_request_count();
-    if (t - since < 500) return;
-    if (since) s_drawn_fps = (int)((n - from) * 1000.0 / (t - since) + 0.5);
-    since = t; from = n;
-}
 static void display_seq_tick(long long t);   /* KZ_TEST_DISPLAY_SEQ, below */
 static void aspect_apply(void);   /* below, with the aspect row */
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
@@ -320,7 +311,6 @@ extern "C" void kz_view_update(void)
     static struct view_flat vf;
     const long long t = now_ms();
     display_seq_tick(t);
-    drawn_fps_update(t);
     static int log = getenv("KZ_CAM_LOG") ? 1 : 0; static long long next_log;
     if (log && t >= next_log) { next_log = t + 5000; fprintf(stderr, "[kz-view] 3d %u menu %u\n", kz_view_3d, kz_view_menu); }
     const bool flat = view_flat_update(&vf, t, kz_view_3d, kz_view_menu, cellGcm_flip_request_count()) != 0;
@@ -771,21 +761,45 @@ static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
-/* ENHANCEMENT: in the PS2 Style archive a flash holds one child, the group of
- * its variants for each rate (tools/muzzle_flash.py). Only these two have
- * children of the parent's own dynamic type. The guest's original shot picker
- * then gets the variant for the frame rate. */
-static uint32_t flash_child(uint32_t group, uint32_t count, uint32_t index)
+/* ENHANCEMENT: PS2 Style shows each picture of a muzzle flash for its 30 Hz
+ * time at any frame rate (pc_flash_picture). The game steps to the next one
+ * each time it draws the flash; this sets the one due after the flash's own
+ * update, func_0027E078, which gets the frame's time at +0x1C of its argument.
+ * The game calls that twice a frame, so the clock object's ticks tell a new
+ * frame. A MuzzleFlash: +0xA8 the picture, +0xAC on, +0xB4 its light's phase
+ * (0 rising, 1 falling, 2 off), +0x108 the pictures (+0x24 their count),
+ * +0x10C the phase's time, which a shot sets to 0. */
+struct flash_clock { double age; unsigned shown, tick; bool drawn, turned, done; };
+static void flash_update(ppu_context* c)
 {
-    if (rd32(group + 0x34) != count) return 0;
-    const uint32_t child = rd32(rd32(group + 0x3c) + 4 * index);
-    return child && rd32(child) == rd32(group) ? child : 0;
-}
-static void flash_pick(ppu_context* c)
-{
-    if (const uint32_t set = flash_child((uint32_t)c->gpr[3], 1, 0))
-        if (const uint32_t variant = flash_child(set, PC_FLASH_VARIANTS, pc_flash_variant(s_drawn_fps))) c->gpr[3] = variant;
-    func_0027E648(c);
+    static std::map<uint32_t, flash_clock> clocks;
+    const uint32_t flash = (uint32_t)c->gpr[3], phase = rd32(flash + 0xb4);
+    const double dt = rdf((uint32_t)c->gpr[4] + 0x1c);
+    const uint32_t clk = rd32(0x828734), tick = clk && clk < 0xF0000000u ? rd32(clk + 0x6c) : 0;
+    auto it = clocks.find(flash);
+    if (s_ps2_flash) {
+        const bool on = vm_base[flash + 0xac], first = rd32(flash + 0xa8) == 0;
+        const bool timer = rd32(flash + 0x10c) == 0 && phase != 2 && !(it != clocks.end() && it->second.turned);
+        if (timer || (it != clocks.end() && it->second.shown && on && first))
+            it = clocks.insert_or_assign(flash, flash_clock{ 0.0, 0, tick - 1, false, false, false }).first;
+    }
+    func_0027E078(c);
+    if (it == clocks.end()) return;
+    flash_clock& f = it->second;
+    f.turned = phase == 0 && rd32(flash + 0xb4) == 1;   /* the light's fall sets the time to 0 too */
+    if (f.done) return;
+    if (!f.drawn) f.drawn = !vm_base[flash + 0xac] || rd32(flash + 0xa8);   /* the time starts at the first picture */
+    if (!f.drawn) return;
+    if (tick != f.tick || !tick) {
+        f.tick = tick;
+        f.age += dt;
+        f.shown = pc_flash_picture(f.shown, f.age, dt);
+    }
+    const uint32_t pictures = rd32(flash + 0x108);
+    const bool on = pictures && f.shown < rd32(pictures + 0x24);
+    wr32(flash + 0xa8, on ? f.shown : 0);
+    vm_base[flash + 0xac] = on;
+    f.done = !on;
 }
 
 /* ENHANCEMENT: PS2 Style gives the tracers their 30 Hz length at higher
@@ -1859,7 +1873,7 @@ void kz_pc_options_register(void)
     g_pad_mouse_direct = 1;
     ppu_register_function(KZ_GA(0x001D39C0), draw_tracers<func_001D39C0, 0>);
     ppu_register_function(KZ_GA(0x001D44F0), draw_tracers<func_001D44F0, 0x10>);
-    ppu_register_function(KZ_GA(0x0027E648), flash_pick);
+    ppu_register_function(KZ_GA(0x0027E078), flash_update);
     ppu_register_function(KZ_GA(0x00291FA8), player_look);
     ppu_register_function(KZ_GA(0x00185100), lua_binding);
     ppu_register_function(KZ_GA(0x00272670), dialog_box);

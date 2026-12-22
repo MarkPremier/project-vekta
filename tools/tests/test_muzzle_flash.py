@@ -1,6 +1,5 @@
 """Exercise the launcher against synthetic PSARC entries, with no game data."""
 
-import re
 import struct
 import zlib
 import sys
@@ -115,13 +114,6 @@ class Style(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already in use"):
             flash.select(self.env)
         self.assertEqual(other.read_bytes(), b"keep")
-
-    def test_repeats(self):
-        root = Path(__file__).resolve().parents[2]
-        header = (root / "port/kz1hd/pc_rates.h").read_text(encoding="utf8")
-        repeats = re.search(r"pc_flash_repeats\[PC_FLASH_VARIANTS\] = \{ (.*?) \}", header)
-        self.assertEqual(tuple(map(int, repeats[1].split(", "))), flash.REPEATS)
-        self.assertIn(f"#define PC_FLASH_VARIANTS {len(flash.REPEATS)}\n", header)
 
     def test_block(self):
         red = (255, 0, 0)

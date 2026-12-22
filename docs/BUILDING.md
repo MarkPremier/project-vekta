@@ -170,8 +170,8 @@ files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are 
 
 **Options > PC > Muzzle Flash** defaults to PS3 Style. Choose PS2 Style here or in Pause > PC and it
 applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
-PS2 Style adapts the M82 and stationary ISA machine gun effects from your HD assets. It repeats flash
-frames across weapons above 30 Hz to approximate the original duration at the frame rate your PC reaches.
+PS2 Style adapts the M82 and stationary ISA machine gun effects from your HD assets. Every weapon's flash
+pictures keep their 30 Hz time at any frame rate; the game otherwise shows each for one frame.
 Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
 
 With PS2 Style saved, the launcher and `tools/play.sh` make a second archive in `work/vfs-flash` before the game
