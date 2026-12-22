@@ -13,6 +13,8 @@ import kzbuild
 
 FLARE = b"models/weapons/player/m_82_modular_system/effects/flare/model.coretext"
 BLOCK = 65536
+# How often each 30 Hz flash frame is shown, per variant: port/kz1hd/pc_rates.h, pc_flash_repeats.
+REPEATS = (1, 2, 3, 4, 5, 6, 8)
 
 
 def require(ok, message):
@@ -318,10 +320,11 @@ def edit_core(data):
     # delegates to one child, preserving the game's own random selection.
     for key in multi:
         original = body(key)
-        stock = clone(key, original)
 
         def choices(mounted):
-            return group_body(original, [stock, variant(key, 1, mounted), variant(key, 2, mounted)])
+            # The original's place has no room for all of them: it holds one child, the group of the variants.
+            variants = [variant(key, repeat, mounted) for repeat in REPEATS]
+            return group_body(original, [clone(key, group_body(original, variants))])
 
         if key == 28088282:
             weapon = objects[49843248][2]

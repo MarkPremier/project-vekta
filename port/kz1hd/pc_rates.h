@@ -58,6 +58,18 @@ static inline double pc_guest_vblank_hz(int fps_limit) { return pc_tick_hz(fps_l
 /* the flip cadence (KZ_VBLANK_HZ), whatever the V-Sync mode: 144 in menus from 100 up (raised in play) */
 static inline double pc_flip_hz(int fps_limit) { return pc_tick_hz(fps_limit) >= 100 ? 144.0 : 59.94; }
 
+/* The PS2 Style flash for a frame rate (tools/muzzle_flash.py, REPEATS). The game shows a flash's next picture each
+ * frame it draws, made for 30 Hz; the variants show each one so many times. The nearest to fps / 30 is taken, of the
+ * frames drawn, not of the limit: a PC that draws 100 at the 240 limit would show an M82's flashes as one. */
+#define PC_FLASH_VARIANTS 7
+static const int pc_flash_repeats[PC_FLASH_VARIANTS] = { 1, 2, 3, 4, 5, 6, 8 };
+static inline int pc_flash_variant(double fps)
+{
+    int i = 0;
+    while (i < PC_FLASH_VARIANTS - 1 && fps / 30.0 > (pc_flash_repeats[i] + pc_flash_repeats[i + 1]) / 2.0) i++;
+    return i;
+}
+
 /* The look constant in rate units per count per second (times the tick rate
  * per tick, times the slider's multiplier). The number is 0.7.0's, written as
  * 0.022 deg/count at an assumed 2.27 rad/s per unit; the game turns yaw at

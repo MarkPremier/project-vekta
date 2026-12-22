@@ -31,6 +31,17 @@ int main(void)
            "Unlimited (0): a 1000 Hz clock, a tick per ms of the game's timer");
     EXPECT(pc_tick_hz(5000) == 1000 && pc_tick_hz(-1) == 30, "an odd value: at most 1000, below 0 the game's 30");
 
+    {   /* a 30 Hz flash picture (33.3 ms) keeps its time, whatever the PC draws */
+        int good = 1;
+        for (int fps = 30; fps <= 240; fps++) {
+            const double ms = 1000.0 * pc_flash_repeats[pc_flash_variant(fps)] / fps;
+            good &= ms > 22.0 && ms < 45.0;
+        }
+        for (int fps = 30; fps <= 180; fps += 30) good &= pc_flash_repeats[pc_flash_variant(fps)] == fps / 30;
+        EXPECT(good, "PS2 Style flash: 22 to 45 ms a picture from 30 to 240 fps, 33.3 at 30, 60, ... 180");
+        EXPECT(pc_flash_variant(0) == 0 && pc_flash_variant(1000) == PC_FLASH_VARIANTS - 1, "PS2 Style flash: the ends");
+    }
+
     const double pitch = KZ_LOOK_PITCH_DEG_PER_COUNT * KZ_LOOK_PITCH_SCALE;
     char what[96];
     snprintf(what, sizeof what, "mouse: pitch %.5f deg/count over yaw %.5f = %.4f, within 1 +- 3%%", pitch,

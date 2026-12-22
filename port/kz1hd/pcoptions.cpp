@@ -294,6 +294,15 @@ static void post_load(void)
  * aspect setting's (both followed while running, aspect_apply). Within 0.01 of
  * 16:9 it is the game's own, so a 16:9 picture is the game's exactly. */
 static long long now_ms(void);
+static std::atomic<int> s_drawn_fps{60};   /* the frames the game drew, per second, over the last half second */
+static void drawn_fps_update(long long t)
+{
+    static long long since; static unsigned from;
+    const unsigned n = cellGcm_flip_request_count();
+    if (t - since < 500) return;
+    if (since) s_drawn_fps = (int)((n - from) * 1000.0 / (t - since) + 0.5);
+    since = t; from = n;
+}
 static void display_seq_tick(long long t);   /* KZ_TEST_DISPLAY_SEQ, below */
 static void aspect_apply(void);   /* below, with the aspect row */
 static void notice_apply(void) { kz_notice_options(s_ini["trophy_notices"] != "off", s_ini["trophy_sound"] != "off"); }
@@ -311,6 +320,7 @@ extern "C" void kz_view_update(void)
     static struct view_flat vf;
     const long long t = now_ms();
     display_seq_tick(t);
+    drawn_fps_update(t);
     static int log = getenv("KZ_CAM_LOG") ? 1 : 0; static long long next_log;
     if (log && t >= next_log) { next_log = t + 5000; fprintf(stderr, "[kz-view] 3d %u menu %u\n", kz_view_3d, kz_view_menu); }
     const bool flat = view_flat_update(&vf, t, kz_view_3d, kz_view_menu, cellGcm_flip_request_count()) != 0;
@@ -761,19 +771,20 @@ static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
-/* ENHANCEMENT: the prepared archive groups the three versions together.
- * Only these wrappers have three children of the same dynamic type as the
- * parent. Pass the selected child to the guest's original shot picker. */
+/* ENHANCEMENT: in the PS2 Style archive a flash holds one child, the group of
+ * its variants for each rate (tools/muzzle_flash.py). Only these two have
+ * children of the parent's own dynamic type. The guest's original shot picker
+ * then gets the variant for the frame rate. */
+static uint32_t flash_child(uint32_t group, uint32_t count, uint32_t index)
+{
+    if (rd32(group + 0x34) != count) return 0;
+    const uint32_t child = rd32(rd32(group + 0x3c) + 4 * index);
+    return child && rd32(child) == rd32(group) ? child : 0;
+}
 static void flash_pick(ppu_context* c)
 {
-    const uint32_t group = (uint32_t)c->gpr[3];
-    if (rd32(group + 0x34) == 3) {
-        const uint32_t list = rd32(group + 0x3c);
-        const uint32_t type = rd32(group);
-        const unsigned index = !s_ps2_flash ? 0 : (g_kz_tick_hz <= 30 ? 1 : 2);
-        const uint32_t child = rd32(list + 4 * index);
-        if (child && rd32(child) == type) c->gpr[3] = child;
-    }
+    if (const uint32_t set = flash_child((uint32_t)c->gpr[3], 1, 0))
+        if (const uint32_t variant = flash_child(set, PC_FLASH_VARIANTS, pc_flash_variant(s_drawn_fps))) c->gpr[3] = variant;
     func_0027E648(c);
 }
 
