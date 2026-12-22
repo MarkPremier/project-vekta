@@ -172,6 +172,7 @@ files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are 
 applies from the next start. The choice is saved in `kz1hd_pc.ini` as `muzzle_flash = ps3` or `ps2`.
 PS2 Style adapts the M82 and stationary ISA machine gun effects from your HD assets. It repeats flash
 frames across weapons above 30 Hz to approximate the original duration, using the 60 Hz sequence at higher rates.
+Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
 
 With PS2 Style saved, the launcher and `tools/play.sh` make a second archive in `work/vfs-flash` before the game
 starts: about 3 GB, and another 3 GB while an old one is replaced. PS3 Style makes none, and its next start deletes

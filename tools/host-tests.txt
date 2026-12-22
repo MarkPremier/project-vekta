@@ -88,6 +88,7 @@ tools/tests/test_perf_threads.sh
 tools/tests/test_fit_scale.sh
 tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
+tools/tests/test_tracer_tail.sh
 tools/tests/test_flip_phase.sh
 tools/tests/test_flip_late.sh
 tools/tests/test_flip_lock30.sh

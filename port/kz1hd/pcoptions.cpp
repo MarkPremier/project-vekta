@@ -47,6 +47,7 @@
 #include "view.h"
 #include "fov.h"
 #include "pc_rates.h"   /* the game clock and flip cadence, the look scale */
+#include "tracer_tail.h"
 #include "native_ppu/crosshair.h"   /* the crosshair's size */
 #include "post.h"     /* the post-processing strengths */
 #include "view_flat.h"   /* when the picture goes 16:9 */
@@ -774,6 +775,27 @@ static void flash_pick(ppu_context* c)
         if (child && rd32(child) == type) c->gpr[3] = child;
     }
     func_0027E648(c);
+}
+
+/* ENHANCEMENT: PS2 Style gives the tracers their 30 Hz length at higher
+ * rates (tracer_tail.h); width, colour, speed and frequency stay the game's.
+ * A bullet is 0xD8 bytes: +0x2C age and +0x30 life in seconds, +0x38 drawn,
+ * +0x40 the tail. func_001D44F0 is the entry taking the object at +0x10. */
+template<void (*draw)(ppu_context*), uint32_t offset>
+static void draw_tracers(ppu_context* c)
+{
+    const uint32_t owner = (uint32_t)c->gpr[3] - offset;
+    if (s_ps2_flash && g_kz_tick_hz > 30 && vm_base[owner + 0x40]) {
+        const uint32_t list = rd32(owner + 0x84);
+        const uint32_t count = list ? rd32(list) : 0;
+        const uint32_t base = count ? rd32(list + 8) : 0;
+        for (uint32_t i = 0; base && i < count; ++i) {
+            const uint32_t bullet = base + i * 0xd8;
+            if (vm_base[bullet + 0x38])
+                wrf(bullet + 0x40, kz_tracer_tail(rdf(bullet + 0x2c), rdf(bullet + 0x30), rdf(bullet + 0x40)));
+        }
+    }
+    draw(c);
 }
 
 static void get_flash(ppu_context* c) { attr_log("get_flash", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["muzzle_flash"] == "ps2"; }
@@ -1824,6 +1846,8 @@ void kz_pc_options_register(void)
     g_look_k   = (e ? (float)atof(e) : 1.0f) * KZ_LOOK_K;
     g_look_log = getenv("KZ_LOOKLOG") != nullptr;
     g_pad_mouse_direct = 1;
+    ppu_register_function(KZ_GA(0x001D39C0), draw_tracers<func_001D39C0, 0>);
+    ppu_register_function(KZ_GA(0x001D44F0), draw_tracers<func_001D44F0, 0x10>);
     ppu_register_function(KZ_GA(0x0027E648), flash_pick);
     ppu_register_function(KZ_GA(0x00291FA8), player_look);
     ppu_register_function(KZ_GA(0x00185100), lua_binding);

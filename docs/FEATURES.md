@@ -64,7 +64,7 @@ are off by default; display and input improvements may be on.
 | Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo) | auto | |
 | Sound output: stereo, 5.1, 7.1 | stereo | `speakers` |
 | Language: system, English (US, UK), French, Spanish | system | `language`; system follows the PC's language, also to the European edition's German, Italian and Dutch |
-| Muzzle Flash | PS3 Style | `muzzle_flash = ps2` adapts HD assets for the M82 and stationary ISA machine gun. See [BUILDING.md](BUILDING.md) for cache size and compatibility. |
+| Muzzle Flash | PS3 Style | `muzzle_flash = ps2` adapts HD assets for the M82 and stationary ISA machine gun and gives tracers their 30 Hz length at any rate. See [BUILDING.md](BUILDING.md) for cache size and compatibility. |
 | Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
 | Statistics overlay (MangoHUD, Linux) | off | `overlay = mangohud`, `KZ_MANGOHUD=1` |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
