@@ -87,9 +87,9 @@
 </section>
 <section id="status" class="sec" aria-labelledby="h-status">
 <h2 id="h-status">Status</h2>
-<p class="lede">Status: Playable. 19 game features and 27 PC features, from the project&#x27;s records.</p>
+<p class="lede">Status: Playable. 19 game features and 28 PC features, from the project&#x27;s records.</p>
 <h3>Status: Playable</h3>
-<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 27 PC features</p>
+<p class="meta">generated from the project's records · checked 2026-11-27 · 19 game features · 28 PC features</p>
 <p>The same data as <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/FEATURES.md">FEATURES.md</a>, where every row has its evidence. <em>Works</em> is claimed only with a recorded result, on the maintainer's machine (Linux x64, RTX 3070 Ti) unless a row says otherwise.</p>
 <ul class="portal">
 <li class="row"><span class="thumb tb-ok" aria-hidden="true">OK</span><div class="rt"><b>Boot and menus</b><span class="blurb">every run since 2026-10-14</span></div><div class="stats"><span class="st st-ok">Works</span></div></li>
@@ -203,8 +203,8 @@
 </tbody></table></div>
 </details>
 <h4>What the port adds</h4>
-<p>27 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
-<details><summary>All 27 PC features</summary>
+<p>28 PC features available now, on a <strong>PC</strong> page inside the game's own Options and Pause menus. Changes to how the game plays stay optional.</p>
+<details><summary>All 28 PC features</summary>
 <div class="tw"><table role="table">
 <caption class="vh">The PC features</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th><th role="columnheader" scope="col">Default</th><th role="columnheader" scope="col">Where it is set</th></tr></thead>
@@ -229,6 +229,7 @@
 <tr role="row"><th role="rowheader" scope="row">Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo)</th><td role="cell" data-label="Default">auto</td><td role="cell" data-label="Where it is set"></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Sound output: stereo, 5.1, 7.1</th><td role="cell" data-label="Default">stereo</td><td role="cell" data-label="Where it is set"><code>speakers</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Language: system, English (US, UK), French, Spanish</th><td role="cell" data-label="Default">system</td><td role="cell" data-label="Where it is set"><code>language</code>; system follows the PC&#x27;s language, also to the European edition&#x27;s German, Italian and Dutch</td></tr>
+<tr role="row"><th role="rowheader" scope="row">Foliage</th><td role="cell" data-label="Default">PS3 Style</td><td role="cell" data-label="Where it is set"><code>foliage = ps2</code>: distant bushes keep their leaves, as on the PS2; applies at once (ps3recomp patch 2121; Level 1 and Level 3&#x27;s park, 2026-12-22)</td></tr>
 <tr role="row"><th role="rowheader" scope="row">Skip the opening movie (the logos stay)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>intro = off</code>, <code>KZ_SKIP_INTRO=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Statistics overlay (MangoHUD, Linux)</th><td role="cell" data-label="Default">off</td><td role="cell" data-label="Where it is set"><code>overlay = mangohud</code>, <code>KZ_MANGOHUD=1</code></td></tr>
 <tr role="row"><th role="rowheader" scope="row">Quit Game in the Options sub-menu; closing the window waits for a save in progress</th><td role="cell" data-label="Default">on</td><td role="cell" data-label="Where it is set"></td></tr>
@@ -263,12 +264,12 @@
 <li><span class="kind">Added</span><code>tools/perf/presentmon_csv.py</code>: Windows frame times measured from outside the game with PresentMon (downloaded from its own page, not shipped with the port), read by <code>tools/perf/frametimes.py</code> (docs/dev/measuring.md).</li>
 <li><span class="kind">Added</span><code>play.log</code> now has a <code>[kz-stall]</code> line for every frame of 50 ms or more, saying what the game was doing meanwhile: building a shader program or a pipeline, creating textures, a movie, a menu or loading screen, or none of those. A long wait for one shader gets its own <code>[rsx stall]</code> line. A stutter report then shows whether it came from the shader cache, a burst of new textures or something else. <code>KZ_STALL_MS</code> changes the limits or turns the lines off (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/measuring.md">docs/dev/measuring.md</a>).</li>
 <li><span class="kind">Added</span>The <code>[kz-stats]</code> lines of <code>play.log</code> now end with the game&#x27;s own memory: its heap in use (<code>gheap=</code>), the largest block still free for a level load (<code>gtop=</code>), its rumble slots (<code>rumble=</code>) and the level&#x27;s name (<code>level=</code>). The <code>heap=</code> figure before them was always the port&#x27;s own allocator, not the game&#x27;s heap (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/KNOWN_ISSUES.md">docs/KNOWN_ISSUES.md</a>). <code>tools/perf/frametimes.py heap</code> makes a table of them per level, and <code>tools/perf/soak.sh</code> samples them, with the CPU temperature and an optional thermal stop (<code>SOAK_TMAX</code>) (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/measuring.md">docs/dev/measuring.md</a>).</li>
+<li><span class="kind">Added</span>Options &gt; PC &gt; Foliage: PS2 Style keeps distant bushes as full as the PS2 game&#x27;s. PS3 Style (default) is the PS3 game&#x27;s own look, where most of their leaves disappear at a distance. It applies at once.</li>
 <li><span class="kind">Changed</span>The translated game code checks for a pending jump into another piece of code only after the calls that can leave one (patch 3049): 66,667 of its 80,476 checks are gone and the program is 2.6 MB smaller. On the Level 1 route replays the frame rate rose by 2.2 % (144 Hz) and 1.1 % (60 Hz), and the main thread uses about 2 % less time a frame; on the Level 9 yard route replay by 0.7 % at 60 Hz (its 45 compared frames within the visual check&#x27;s bound) and no measurable change at 144 Hz (three pairs each). <code>KZ_LEAN_DRAIN=0</code> at lift time keeps every check (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/performance.md">docs/dev/performance.md</a>).</li>
 <li><span class="kind">Changed</span>Fewer of the game&#x27;s shader constant updates: about 83 % of the values the game sets before each draw are the ones already there. A fragment constant equal to the last one sent is no longer written again, and the vertex constant setters run natively. On a Level 1 route replay the frame rate rose by about 4 % (94 to 98 fps, five pairs) and in Canyon Crossing with bots from 126 to 133 fps (one pair). On a Level 9 route replay the 32 frames compared stayed within the visual check&#x27;s bound (largest difference 5.7 of 255), and that route showed no measurable gain. <code>KZ_CG_SKIP=0</code> restores the old behaviour (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/performance.md">docs/dev/performance.md</a>).</li>
 <li><span class="kind">Changed</span>ps3recomp moved from v0.19.0 to v0.20.0 (master <code>e85647a3</code>, with the two upstream merges after the tag): its lwmutex, event queue, GCM, file system and controller fixes. A Nintendo-layout controller now has its buttons mapped by position (<code>SDL_GAMECONTROLLER_USE_BUTTON_LABELS=1</code> keeps the labels). The patch series was re-applied: 3037 dropped (now upstream), 0009 new; the Vulkan backend stays the port&#x27;s (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/ps3recomp-v020-migration.md">docs/dev/ps3recomp-v020-migration.md</a>).</li>
-<li><span class="kind">Changed</span>A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch 2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures instead of 15 to 51 ms (two runs each way). <code>PS3RECOMP_VK_TEX_SYNC=1</code> restores the old behaviour (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/measuring.md">docs/dev/measuring.md</a>).</li>
 </ul>
-<p class="small">And 15 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p class="small">And 16 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.8.2</h3>
@@ -312,10 +313,10 @@
 <li><time>next</time><span><b>Unreleased</b> tools/perf/presentmon_csv.py: Windows frame times measured from outside the game with PresentMon (downloaded from its...</span></li>
 <li><time>next</time><span><b>Unreleased</b> play.log now has a [kz-stall] line for every frame of 50 ms or more, saying what the game was doing meanwhile...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The [kz-stats] lines of play.log now end with the game&#x27;s own memory: its heap in use (gheap=), the largest block still...</span></li>
+<li><time>next</time><span><b>Unreleased</b> Options &gt; PC &gt; Foliage: PS2 Style keeps distant bushes as full as the PS2 game&#x27;s. PS3 Style (default) is the PS3...</span></li>
 <li><time>next</time><span><b>Unreleased</b> The translated game code checks for a pending jump into another piece of code only after the calls that can leave one...</span></li>
 <li><time>next</time><span><b>Unreleased</b> Fewer of the game&#x27;s shader constant updates: about 83 % of the values the game sets before each draw are the ones...</span></li>
 <li><time>next</time><span><b>Unreleased</b> ps3recomp moved from v0.19.0 to v0.20.0 (master e85647a3, with the two upstream merges after the tag): its lwmutex...</span></li>
-<li><time>next</time><span><b>Unreleased</b> A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch 2118)....</span></li>
 </ul>
 <p class="small">Newest first; the full list: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </section>
@@ -423,8 +424,8 @@ tools/install.sh</pre>
 <section id="about" class="sec" aria-labelledby="h-about">
 <h2 id="h-about">About</h2>
 <p class="lede">Built on ps3recomp v0.20.0: PPU and SPU code lifted to C++, the RSX command stream replayed on Vulkan.</p>
-<p class="meta">how it works · ps3recomp v0.20.0 · 200 patches</p>
-<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 200 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
+<p class="meta">how it works · ps3recomp v0.20.0 · 201 patches</p>
+<p>The port is built on <a href="https://github.com/sp00nznet/ps3recomp">ps3recomp</a> (MIT), pinned at v0.20.0 with 201 patches of this project: the PPU code and the game's SPU programs are lifted to C++, the PS3 system libraries the game calls are reimplemented, and the game's RSX command stream is replayed on Vulkan. It builds natively on Linux, and on Linux for Windows; the Windows build is tested under Wine, Proton and on Windows.</p>
 <p>It follows <a href="https://github.com/undecuple/project-helghast">Project Helghast</a> and <a href="https://github.com/undecuple/project-pyrrhus">Project Pyrrhus</a>, the same method applied to Killzone 3 and Killzone 2, and reuses their general runtime work. About <strong>65 %</strong> of Killzone HD is done, and 43 % of the whole trilogy plan; what comes next: <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/ROADMAP.md">the roadmap</a>.</p>
 <p class="more"><a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/HOW-IT-WORKS.md">The technical overview<span aria-hidden="true"> &gt;</span></a></p>
 </section>

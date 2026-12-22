@@ -39,6 +39,7 @@ pc		Controllers through SDL, with keyboard and mouse at the same time		merged		`
 pc		Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo)		auto			Xbox, PlayStation, Nintendo and generic controllers, with button prompts that follow the device
 pc		Sound output: stereo, 5.1, 7.1		stereo		`speakers`	Stereo, 5.1 or 7.1 sound; game language; skip the opening movie
 pc		Language: system, English (US, UK), French, Spanish		system		`language`; system follows the PC's language, also to the European edition's German, Italian and Dutch	
+pc		Foliage		PS3 Style		`foliage = ps2`: distant bushes keep their leaves, as on the PS2; applies at once (ps3recomp patch 2121; Level 1 and Level 3's park, 2026-12-22)	Fuller, PS2 style bushes as an option
 pc		Skip the opening movie (the logos stay)		off		`intro = off`, `KZ_SKIP_INTRO=1`	
 pc		Statistics overlay (MangoHUD, Linux)		off		`overlay = mangohud`, `KZ_MANGOHUD=1`	
 pc		Quit Game in the Options sub-menu; closing the window waits for a save in progress		on			

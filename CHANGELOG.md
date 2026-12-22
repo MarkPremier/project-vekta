@@ -23,6 +23,8 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). `tools/perf/frametimes.py heap` makes a table of them per level, and
   `tools/perf/soak.sh` samples them, with the CPU temperature and an optional thermal stop (`SOAK_TMAX`)
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
+- Options > PC > Foliage: PS2 Style keeps distant bushes as full as the PS2 game's. PS3 Style (default) is the PS3
+  game's own look, where most of their leaves disappear at a distance. It applies at once.
 
 ### Changed
 - The translated game code checks for a pending jump into another piece of code only after the calls that can

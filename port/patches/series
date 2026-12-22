@@ -202,3 +202,4 @@
 2119-rsx-engine-texture-new-stall-time-covers-the-whole-m.patch
 0009-tests-v0.20.0-s-new-host-tests-follow-the-port-s-patc.patch
 3049-ppu_lifter-lean-drain-leaves-out-the-trampoline-chec.patch
+2121-draw-engine-strict-cut-outs-may-sample-their-largest.patch
