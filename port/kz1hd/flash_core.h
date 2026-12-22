@@ -26,9 +26,7 @@ public:
         FlashCore c(data);
         c.parse();
         c.isa_rifle_and_mounted_gun();
-#ifndef KZ_FLASH_FIRST_TWO   /* a developer check against the first version's output */
         c.other_weapons();
-#endif
         c.write();
     }
 
@@ -380,6 +378,7 @@ private:
 
         /* The mounted gun shares its flash with the APC. It gets one of its own. */
         std::map<uint32_t, uint32_t> turret;
+        turret[31973094] = as_on_ps2(31973094);   /* its smoke */
         turret[31973138] = flame(31973138, { 0, 1, 2, 5 }, mat[2], false);
         turret[31973116] = flame(31973116, { 0, 1, 2, 5 }, mat[3], false);
 
@@ -400,6 +399,7 @@ private:
 
     /* Flash mesh `id` as the PS2 draws it. The HD file has the PS2's shapes and pictures unchanged; its AlphaAdd parts
      * only look thinner because of their HD shader. Those parts get a material that draws them solid from both sides.
+     * The smoke after a flash (AlphaBlend) keeps its material and loses its edge-on panels: a cross behind the flash.
      * ASSUMPTION: the PS2 fades these panels by how squarely they face the camera (their materials ask for something the
      * M82's do not, and its pictures show no panel edge-on). The camera is taken to be behind the gun, along y. */
     uint32_t as_on_ps2(uint32_t id)
@@ -416,13 +416,14 @@ private:
             const uint32_t count = word(src, index);
             const size_t next = index + 8 + 2 * (size_t)count + 16;
             flash_require(next <= src.size(), "short flare mesh");
-            if (body(material)[44] == ALPHA_ADD) {
+            const int blend = body(material)[44];
+            if (blend == ALPHA_ADD || blend == ALPHA_BLEND) {
                 flash_require(format == 193 && n % 4 == 0 && count == n / 4 * 6, "unexpected flare mesh");
                 std::map<int, std::vector<uint32_t>> facing;   /* panels by brightness, in twentieths */
                 for (uint32_t q = 0; q < n / 4; q++)
                     if (const int f = (int)lround(20 * along_y(src, vertices + 128 * (size_t)q))) facing[f].push_back(q);
                 for (const auto& f : facing) {
-                    add(m, faded(word(body(material), 32), f.first));
+                    add(m, blend == ALPHA_ADD ? faded(word(body(material), 32), f.first) : material);
                     add(m, (uint32_t)f.second.size() * 4);
                     add(m, 129u);   /* position and texture coordinates */
                     add(m, word(src, p + 12));
@@ -454,7 +455,7 @@ private:
         pad(m);
         return clone(id, m);
     }
-    enum { ALPHA_ADD = 8 };   /* the materials' blend modes: 3 Add, 5 AlphaBlend, 8 AlphaAdd */
+    enum { ALPHA_BLEND = 5, ALPHA_ADD = 8 };   /* the materials' blend modes; the glow discs are 3, Add */
 
     /* How squarely the panel at p faces along y: 1 across it, 0 edge-on. */
     static double along_y(const FlashBytes& b, size_t p)
