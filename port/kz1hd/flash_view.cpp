@@ -3,6 +3,7 @@
 #include <mutex>
 #include "flash_core.h"
 #include "glow_patches.h"
+#include "impact_patches.h"
 #include "ppu_fs_view.h"
 
 static std::atomic<bool>*s_flashes, *s_glows;
@@ -38,6 +39,9 @@ static const ppu_fs_view* archive_view(const char* guest_path, const char* host_
         FILE* f = fopen(host_path, "rb");
         make(f, s_glows, "eye and lamp glow", kz_glow_patches);
         make(f, s_flashes, "muzzle flash", [](FlashArchive& a, FILE* file) { a.edit(file, "allweapons.default.core", FlashCore::edit); });
+        /* with the flashes, but on its own: a file it does not know costs only these sparks */
+        std::atomic<bool> sparks{ true };
+        make(f, s_flashes ? &sparks : nullptr, "barbed wire sparks", kz_impact_patches);
         if (f) fclose(f);
     });
     return s_view.read ? &s_view : nullptr;

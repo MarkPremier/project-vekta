@@ -35,6 +35,7 @@ program and folder that build it. Until a release that calls itself playable
   the PS2 game; in PS3 Style half of the glow stays.
 - PS2 Style also draws tracers at their 30 Hz length at any frame rate; at 60 fps the game draws them half as
   long (#93).
+- Muzzle Flash in PS2 Style also brings back the sparks of bullets on barbed wire, which the HD game lost.
 
 ### Changed
 - The translated game code checks for a pending jump into another piece of code only after the calls that can

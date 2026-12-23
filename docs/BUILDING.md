@@ -181,6 +181,7 @@ PS2 Style changes the flashes of all guns, those of the other characters and the
 flames and not the thin streaks. The Helghast grenade pistol loses its flash, as on the PS2. Every weapon's flash
 pictures keep their 30 Hz time at any frame rate; the game otherwise shows each for one frame.
 Tracers also keep their 30 Hz length above 30 Hz; the game otherwise draws them shorter the higher the rate.
+Bullets that hit barbed wire make sparks again, as on other metal; the HD game has only the sound.
 
 The flashes are made from your own HD data as the game opens its archive (about half a second and 80 MB of memory);
 nothing is written to disk, and no PS2 disc is needed. It works however the game is started. Only the tested weapons

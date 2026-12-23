@@ -3,6 +3,7 @@
  * itself (flash_core.h) is only checked to refuse a file it does not know. */
 #include "flash_core.h"
 #include "glow_patches.h"
+#include "impact_patches.h"
 
 static int fails;
 #define EXPECT(c, what) do { if (c) printf("ok   %s\n", what); else { fprintf(stderr, "FAIL: %s\n", what); fails++; } } while (0)
@@ -143,6 +144,9 @@ int main(int, char** argv)
         std::string what;
         try { kz_glow_patches(a, f); } catch (const std::exception& x) { what = x.what(); }
         EXPECT(what == "the entry is missing", "the glow patches refuse an archive without their files");
+        what.clear();
+        try { kz_impact_patches(a, f); } catch (const std::exception& x) { what = x.what(); }
+        EXPECT(what == "the entry is missing", "the spark patch refuses an archive without its file");
         fclose(f);
     }
     FILE* f = fopen(path.c_str(), "rb");
