@@ -9,7 +9,8 @@ trimming come. It holds text only, all through firstrun.redactor() (the home fol
 name taken out:
 - the last game log (work/play.log) and the newest HISTORY earlier ones (work/logs/play-*.log), the newest two
   first-run logs (work/logs/firstrun-*.log), work/logs/sessions.jsonl (how each session ended: launch.py,
-  sessions.py), vekta-install.ini, work/build-stamp.json, the PC settings and key map from the saves folder
+  sessions.py), work/install-record.jsonl (each install's steps, times and exit codes, no paths and no names:
+  install_record.py; facts.txt says where the last one stopped), vekta-install.ini, work/build-stamp.json, the PC settings and key map from the saves folder
   (kz1hd_pc.ini, kz1hd_keys.ini);
 - the newest CRASH_FILES crash and hang reports the game wrote (work/crash/*.txt), and of each a copy with the
   names of the game's own frames, from the local build's symbol table (symbols.py: `func_0037DE70+0x40`);
@@ -39,6 +40,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import install_record  # noqa: E402
 import symbols  # noqa: E402
 
 CAP = 20 << 20          # bytes of text in the zip (uncompressed)
@@ -92,6 +94,7 @@ def candidates(root, data):
     runs = sorted(glob.glob(os.path.join(w, "logs", "firstrun-*.log")), reverse=True)[:2]
     out += [("logs/" + os.path.basename(p), p) for p in runs]
     out.append(("logs/sessions.jsonl", os.path.join(w, "logs", "sessions.jsonl")))
+    out.append(("install-record.jsonl", os.path.join(w, install_record.NAME)))
     out += [("crash/" + os.path.basename(p), p) for p in crash_reports(root)]
     out += [("vekta-install.ini", os.path.join(root, "vekta-install.ini")),
             ("build-stamp.json", os.path.join(w, "build-stamp.json")),
@@ -301,6 +304,9 @@ def facts(root, texts, trimmed, notes=()):
                      f"{sess.get('seconds', '?')} s, {sess.get('kind', '?')}, ended {sess.get('end', '?')}")
     if s["signature"]:
         lines.append(f"Crash signature: {s['signature']}")
+    record = install_record.parse(texts.get("install-record.jsonl", ""))
+    if record:
+        lines.append("Last install: " + install_record.summary(record)[0])
     if s["sys"]:
         lines.append("What the game's log says about this PC:")
         lines += [f"  {k}: {v}" for k, vs in s["sys"].items() for v in vs]
@@ -321,8 +327,10 @@ def sources(texts):
     out.append(f"earlier game logs: {len(hist)}")
     out.append(f"first-run logs: {len(runs)}")
     out.append("sessions.jsonl" if "logs/sessions.jsonl" in n else "sessions.jsonl: none")
+    out.append("install-record.jsonl (the install's steps)" if "install-record.jsonl" in n else
+               "install-record.jsonl: none")
     out.append(f"crash and hang reports (work/crash): {len(crash)}")
-    out += [k for k in n if "/" not in k and k != "play.log"]
+    out += [k for k in n if "/" not in k and k not in ("play.log", "install-record.jsonl")]
     return out
 
 

@@ -12,6 +12,8 @@ tools/tests/test_site_images.py
 tools/tests/test_press_badges.py
 tools/tests/test_release.py
 tools/tests/test_firstrun.py
+tools/tests/test_intake.py
+tools/tests/test_oneq.py
 tools/tests/test_toolchain.py
 tools/tests/test_ffmpeg_build.py
 tools/tests/test_stage_links.py
@@ -84,6 +86,7 @@ tools/tests/test_script_rate.sh
 tools/tests/test_tick_rate.sh
 tools/tests/test_win_dpi.sh
 tools/tests/test_perf_threads.sh
+tools/tests/test_perf_unlocked.sh
 tools/tests/test_fit_scale.sh
 tools/tests/test_hud_layout.sh
 tools/tests/test_pc_rates.sh
@@ -137,4 +140,10 @@ tools/tests/test_defprog_cache.sh
 tools/tests/test_cg_skip.sh
 tools/tests/test_guest_heap.sh
 tools/tests/test_frametimes_heap.py
+tools/tests/test_precheck.py
+tools/tests/test_install_record.py
+tools/tests/test_install_matrix.py
+tools/tests/test_stub_lift.py
 tools/tests/test_font_kerning.sh
+tools/tests/test_usleep_nap_default.sh
+tools/tests/test_frame_clock_wait.sh

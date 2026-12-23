@@ -111,6 +111,38 @@ def problems(root=ROOT):
     out += [f"input {i['id']}: dumps, but no file format (the launcher reads only a file whole)" for i in doc["inputs"]
             if i.get("dumps") and not any(f["type"] == "file" for f in i["formats"])]
     out += settings_problems(doc)
+    out += question_problems(doc)
+    return out
+
+
+GAME_WORDS = 50   # the game field's instruction: the one question and two short lines (0.8.x had 128 words)
+
+
+def question_problems(doc):
+    """[problem] for the one question (tools/release/oneq.py): one required game field that takes a folder, a .pkg
+    and an .iso, whose label asks oneq.QUESTION in at most GAME_WORDS words and names the RPCS3 folder as an answer
+    (the game installed in RPCS3); the .rap of a PlayStation Store package
+    is an optional key field; both reach the prepare step."""
+    out = []
+    games = [i for i in doc["inputs"] if i["role"] == "game"]
+    if len(games) != 1 or games[0].get("optional"):
+        return ["inputs: one required game field (the one question) is needed"]
+    game = games[0]
+    kinds = {(f["type"], e) for f in game["formats"] for e in (f.get("extensions") or [""])}
+    if kinds != {("folder", ""), ("file", "pkg"), ("file", "iso")}:
+        out.append(f"inputs: the game field takes a folder, a .pkg and an .iso, nothing else: {sorted(kinds)}")
+    if not game["label"].startswith("Where is your game?") or len(game["label"].split()) > GAME_WORDS:
+        out.append(f"inputs: the game field asks \"Where is your game?\" in at most {GAME_WORDS} words")
+    if "RPCS3 folder" not in game["label"]:
+        # the RPCS3 route has no field of its own: the label says that an RPCS3 folder is an answer too
+        out.append("inputs: the game field says to pick the RPCS3 folder for a game installed in RPCS3")
+    raps = [i for i in doc["inputs"] if i["id"] == "rap"]
+    if not raps or raps[0]["role"] != "key" or not raps[0].get("optional") or \
+            raps[0]["formats"] != [{"type": "file", "extensions": ["rap"]}]:
+        out.append("inputs: the .rap is an optional key field that takes a .rap file")
+    for want in ("--game={input:game}", "--rap={input:rap}"):
+        if want not in doc["prepare"]["args"]:
+            out.append(f"prepare: {want} is not passed")
     return out
 
 

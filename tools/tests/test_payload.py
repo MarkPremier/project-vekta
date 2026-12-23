@@ -35,6 +35,25 @@ def check(cond, what):
         print("FAIL:", what)
 
 
+def smoke(folder, tmp):
+    """The assembled folder's own tools run there: the install's modules import together (a module one of them needs
+    and the allowlist forgot fails here, as oneq.py did) and the question's search answers."""
+    rel = pathlib.Path(folder) / "tools" / "release"
+    home = pathlib.Path(tmp) / "smoke-home"
+    home.mkdir(exist_ok=True)
+    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), PYTHONDONTWRITEBYTECODE="1",
+               KZ_WORK=str(pathlib.Path(tmp) / "smoke-work"))
+    env.pop("PYTHONPATH", None)
+    r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                        "import oneq, intake, precheck, install_record, launch, firstrun", str(rel)],
+                       capture_output=True, text=True, env=env, cwd=str(rel))
+    check(r.returncode == 0, f"the install's modules import in {folder}: {r.stderr[-600:]}")
+    r = subprocess.run([sys.executable, "-I", str(rel / "oneq.py"), "find"], capture_output=True, text=True, env=env,
+                       cwd=str(folder), timeout=120)
+    check(r.returncode == 0 and r.stdout.startswith("oneq=1") and r.stdout.rstrip().endswith("result=ok"),
+          f"oneq.py find runs in {folder}: {r.stdout[-300:]} {r.stderr[-600:]}")
+
+
 TC = "work/toolchain-cache/"
 UNUSED_KEPT = {TC + "glslang/glslang/CMakeLists.txt", TC + "vulkan-headers/include/vulkan/vulkan.h"}
 UNUSED_DROPPED = {TC + "glslang/Test/baseResults/100.frag.out", TC + "vulkan-headers/registry/vk.xml"}
@@ -92,7 +111,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (cache / "sdl2" / "bin" / "nvngx_dlss.dll").unlink()
     for need in ("tools/kzbuild.py", "tools/release/firstrun.py", "tools/release/launch.py", "scripts/run.cmd", "scripts/play.cmd",
                  "scripts/prepare.cmd", "scripts/support.cmd", "tools/release/sessions.py", "tools/release/symbols.py",
-                 "port/kz1hd/CMakeLists.txt", "port/cmake/llvm-mingw.cmake", "re/function_seeds.txt", "VERSION",
+                 "tools/release/precheck.py", "tools/release/install_record.py", "tools/release/oneq.py",
+                 "tools/release/intake.py", "port/kz1hd/CMakeLists.txt", "port/cmake/llvm-mingw.cmake", "re/function_seeds.txt", "VERSION",
                  "work/ps3recomp-patched/.patchset", "work/ps3recomp-patched/tools/ppu_lifter.py",
                  "work/toolchain-cache/fetched.json", "work/toolchain-cache/llvm-mingw/bin/llvm-mingw.exe",
                  "third_party/fidelityfx-fsr3/src/backends/vk/ffx_vk.cpp", "tools/ffx/ffx_mingw_compat.h"):
@@ -131,6 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = ap.main(["--out", str(out), "--cache", str(cache), "--zip", str(tmp / "a.zip")])
     check(r == 0 and (out / "manifest.json").is_file() and (out / "scripts" / "run.cmd").read_bytes().endswith(b"\r\n"),
           "the payload is written, scripts/run.cmd with CRLF")
+    smoke(out, tmp)
     top = sorted(rel for rel in set(files) | set(gen) if "/" not in rel)
     check(not [r for r in top if ap.startable(r, files.get(r, ""), "windows")],
           f"without --launcher the Windows top has no startable file at all: {top}")
@@ -181,7 +202,9 @@ with tempfile.TemporaryDirectory() as tmp:
     lf, lg, lman = ap.plan(str(ROOT), str(cache), platform="linux")
     lp = set(lf) | set(lg)
     for need in ("project-vekta", "scripts/run.sh", "scripts/play.sh", "scripts/prepare.sh", "scripts/support.sh",
-                 "tools/release/sessions.py", "tools/release/symbols.py", "tools/release/zig/cc", "tools/release/build_linux_deps.py", "tools/play.sh",
+                 "tools/release/sessions.py", "tools/release/symbols.py", "tools/release/precheck.py",
+                 "tools/release/install_record.py", "tools/release/oneq.py", "tools/release/intake.py",
+                 "tools/release/zig/cc", "tools/release/build_linux_deps.py", "tools/play.sh",
                  "port/cmake/zig-linux.cmake", "work/toolchain-cache/zig/zig",
                  "work/toolchain-cache/zig/lib/libc/include/x86-linux-gnu/bits/a.h",
                  "work/toolchain-cache/zig/lib/libc/include/generic-glibc/b.h",
@@ -223,6 +246,7 @@ with tempfile.TemporaryDirectory() as tmp:
                    str(tmp / "a.tar.zst")]) == 1 and not (tmp / "lx").exists(),
           "a --tar name that is neither .tar.xz nor .tar.gz is refused before anything is written")
     r = ap.main(["--out", str(tmp / "lx"), "--cache", str(cache), "--platform", "linux", "--tar", str(tmp / "new" / "a.tar.xz")])
+    smoke(tmp / "lx", tmp)
     ap.main(["--out", str(tmp / "lx"), "--cache", str(cache), "--platform", "linux", "--replace", "--tar",
              str(tmp / "b.tar.xz")])
     check(r == 0 and (tmp / "new" / "a.tar.xz").read_bytes() == (tmp / "b.tar.xz").read_bytes(),
@@ -292,6 +316,15 @@ with tempfile.TemporaryDirectory() as tmp:
         check("run tools/install.sh first" in str(err), str(err))
     u = w / "vfs" / "PS3_GAME" / "USRDIR"
     u.mkdir(parents=True)
+    # A link that is there but does not open (WinError 448 under Windows' RedirectionGuard) is not "no game folder yet"
+    (u / "EBOOT.elf").symlink_to(tmp / "gone.elf")
+    try:
+        launch.plan(str(root), env)
+        check(False, "launch with an EBOOT.elf that does not open is refused")
+    except ValueError as err:
+        check("is there but cannot be opened: " in str(err) and "errno 2" in str(err) and "run tools" not in str(err),
+              str(err))
+    (u / "EBOOT.elf").unlink()
     (u / "EBOOT.elf").write_text("e")
     try:
         launch.plan(str(root), env)
@@ -401,6 +434,9 @@ with tempfile.TemporaryDirectory() as tmp:
     real_notify, real_first = launch.notify, launch.first_run
     launch.notify = lambda text, error=True: said.append(text)
     launch.first_run = lambda r: ran.append("run.cmd") or 0
+    # no window on the screen this test may be started from; the build in a window is tried below with a stand-in
+    real_ui, real_build = launch.window_ui, launch.run_build
+    launch.window_ui = lambda r: None
 
     def fake_firstrun(argv, **kw):
         ran.append(argv[1:])
@@ -414,6 +450,32 @@ with tempfile.TemporaryDirectory() as tmp:
         ran.clear()
         check(not launch.update_build(str(root), run=fake_firstrun) and "--bar" in ran[0] and
               "the compile broke" in said[-1], f"a failed rebuild says why and starts no game: {ran} {said}")
+
+        class Bar:   # a screen and no terminal (the Steam Deck): the rebuild shows in the dialog tool's window
+            def progress(self):
+                return lambda pct, text: shown.append(text), lambda: shown.append("closed")
+
+        class Build:
+            stdout = ["PROGRESS pct=60 name=compile done=1 total=2\n"]
+
+            def __init__(self, argv, **kw):
+                ran.append(argv[1:])
+                self.rc = fake_rc
+                pathlib.Path(argv[argv.index("--status-file") + 1]).write_text(
+                    "RESULT ok=1 step=-\n" if fake_rc == 0 else "RESULT ok=0 step=compile\nREASON no disk space\n")
+
+            def wait(self):
+                return self.rc
+        launch.window_ui = lambda r: Bar()
+        launch.run_build = lambda r, args, ui: real_build(r, args, ui, popen=Build)
+        for fake_rc in (1, 0):
+            ran.clear()
+            said.clear()
+            shown = []
+            done = launch.update_build(str(root), run=fake_firstrun)
+            check(done == (fake_rc == 0) and len(ran) == 1 and "--status-file" in ran[0] and
+                  shown == ["Compiling", "closed"] and [("no disk space" in x) for x in said] == [True] * fake_rc,
+                  f"with a window: the stale build is rebuilt in it, exit {fake_rc}: {done} {ran} {shown} {said}")
         exe.write_text('#!/bin/sh\necho "[kz] quitting (Quit Game)"\nexit 0\n')
         argv, cwd, e, log = launch.plan(str(root), env)
         rc = launch.run(argv, cwd, e, log, poll=0.05)
@@ -490,6 +552,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 setattr(launch, k, v)
     finally:
         launch.notify, launch.first_run = real_notify, real_first
+        launch.window_ui, launch.run_build = real_ui, real_build
 
 # Every file or folder above port/kz1hd the player's build reads ("../../<path>" in CMakeLists.txt, app.rc and the
 # CMake scripts beside them) is shipped in both folders: the build runs from the payload, not from a Git clone. A

@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Wed, 23 Dec 2026 01:07:49 -0300
+Subject: [PATCH] Vulkan: the disk caches' folder is made with every missing
+ folder above it
+
+Symptom: on a tester's Windows (2026-12-22) PS3RECOMP_VK_CACHE named a folder
+that did not exist yet, two levels deep. The log said "pipeline list: could
+not rewrite ...\pipelines.list; nothing is added to it this run", and every
+run started with cold shader and pipeline caches.
+
+Cause: vk_cache_dir made the folder with one mkdir (_mkdir on Windows), which
+makes only the last folder of the path, and ignored its result. With a parent
+missing, the folder was never made, so pipelines.list, pipelines.bin and the
+SPIR-V files could not be written, and nothing said why.
+
+Fix (rsx_vk_disk_cache.h, plain C for the host test): rsx_vk_mkdirs makes the
+folder and every missing folder on its own path, as mkdir -p does ('/' and, on
+Windows, '\' as separators), and returns 0 only when the path is a folder
+afterwards. vk_cache_dir uses it in place of the two mkdir calls; a folder
+that cannot be made turns the disk caches off for the run, with one log line
+naming the folder and the reason ("shader cache: off, could not create the
+folder ...: ..."). Nothing is made outside the folder's own path.
+---
+ libs/video/rsx_vk_disk_cache.h  | 40 +++++++++++++++++++++++++++++++++
+ libs/video/rsx_vulkan_backend.c | 18 +++++----------
+ 2 files changed, 46 insertions(+), 12 deletions(-)
+
+diff --git a/libs/video/rsx_vk_disk_cache.h b/libs/video/rsx_vk_disk_cache.h
+index 2f533df..b74f0c0 100644
+--- a/libs/video/rsx_vk_disk_cache.h
++++ b/libs/video/rsx_vk_disk_cache.h
+@@ -16,7 +16,9 @@
+ #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
++#include <direct.h>
+ #endif
++#include <errno.h>
+ 
+ /* The cache folder from $PS3RECOMP_VK_CACHE (`env`), else, on Windows (`win`),
+  * %LOCALAPPDATA%\ps3recomp-vk, else $HOME/.cache/ps3recomp-vk. `parent` gets
+@@ -37,6 +39,44 @@ static inline int rsx_vk_cache_dir_pick(char* dir, size_t n, char* parent, size_
+     return dir[0] != 0;
+ }
+ 
++/* (2122) `dir` made with every missing folder above it, as `mkdir -p` does.
++ * One mkdir made only the last folder, so a $PS3RECOMP_VK_CACHE naming a nested
++ * folder not yet there was never made: pipelines.list could not be written
++ * and every run started cold. Only the folders on `dir`'s own path are made.
++ * Returns 0 when `dir` is a folder afterwards, else an errno value (that of
++ * the last mkdir that failed). */
++static inline int rsx_vk_mkdirs(const char* dir)
++{
++    char p[512];
++    size_t n = strlen(dir);
++    if (n == 0) return ENOENT;
++    if (n >= sizeof p) return ENAMETOOLONG;
++    memcpy(p, dir, n + 1);
++#ifdef _WIN32
++#define RSX_VK_SEP(c) ((c) == '/' || (c) == '\\')
++#else
++#define RSX_VK_SEP(c) ((c) == '/')
++#endif
++    while (n > 1 && RSX_VK_SEP(p[n - 1])) p[--n] = 0;   /* stat() on Windows refuses a trailing separator */
++    int err = 0;
++    for (size_t i = 1; i <= n; i++) {
++        if (i < n && !RSX_VK_SEP(p[i])) continue;
++        const char c = p[i];
++        p[i] = 0;
++        /* a failure on the way (a drive or share root, a folder already there) is judged by the last stat() */
++#ifdef _WIN32
++        if (_mkdir(p) != 0 && errno != EEXIST) err = errno;
++#else
++        if (mkdir(p, 0755) != 0 && errno != EEXIST) err = errno;
++#endif
++        p[i] = c;
++    }
++#undef RSX_VK_SEP
++    struct stat st;
++    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 0;
++    return err ? err : ENOTDIR;
++}
++
+ /* `tmp` put in place of `path`. rename() fails on Windows when `path` exists,
+  * so every save after the first was lost there; MoveFileEx replaces it. */
+ static inline int rsx_vk_replace_file(const char* tmp, const char* path)
+diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
+index 9fcbbd6..48b9328 100644
+--- a/libs/video/rsx_vulkan_backend.c
++++ b/libs/video/rsx_vulkan_backend.c
+@@ -6289,15 +6289,6 @@ static VkStencilOpState vk_gcm_stencil_face(u32 func, u32 fail, u32 zfail, u32 z
+  * never reads an older build's SPIR-V; bump VK_CACHE_VERSION when the SPIR-V
+  * this file makes of the same translation changes. */
+ #define VK_CACHE_VERSION 2u   /* 2: invariant position (rsx_shader_spirv.cpp) */
+-static void vk_mkdir(const char* d)
+-{
+-#ifdef _WIN32
+-    _mkdir(d);
+-#else
+-    mkdir(d, 0755);
+-#endif
+-}
+-
+ static const char* vk_cache_dir(void)
+ {
+     static char dir[512];
+@@ -6312,9 +6303,12 @@ static const char* vk_cache_dir(void)
+ #endif
+         if (rsx_vk_cache_dir_pick(dir, sizeof dir, parent, sizeof parent, win, getenv("PS3RECOMP_VK_CACHE"),
+                                   getenv("HOME"), getenv("LOCALAPPDATA"))) {
+-            if (parent[0]) vk_mkdir(parent);
+-            vk_mkdir(dir);
+-            VK_LOG("shader cache: %s\n", dir);
++            /* (2122) the whole path, parents included; a folder that cannot be made turns the caches off */
++            const int err = rsx_vk_mkdirs(dir);
++            if (err) {
++                VK_LOG("shader cache: off, could not create the folder %s: %s\n", dir, strerror(err));
++                dir[0] = 0;
++            } else VK_LOG("shader cache: %s\n", dir);
+         } else VK_LOG("shader cache: off (PS3RECOMP_VK_CACHE=0, or no folder for it)\n");
+     }
+     return dir[0] ? dir : NULL;

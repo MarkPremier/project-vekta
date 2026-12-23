@@ -90,12 +90,15 @@ The full dated table is [docs/STATUS.md](docs/STATUS.md).
 1. Download from <!-- release -->[v0.8.2](https://github.com/gustavomorinaga/project-vekta/releases/tag/v0.8.2), a pre-release<!-- /release --> on the [releases page](https://github.com/gustavomorinaga/project-vekta/releases): the **setup program**
    (`project-vekta-X.Y.Z-setup.exe`) or the **zip** on Windows, the **folder** (`project-vekta-X.Y.Z-linux.tar.xz`)
    on Linux. Check it against `SHA256SUMS`.
-2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. When the game is in
-   your RPCS3 it is found and used. With no RPCS3, the copied Killzone Trilogy disc works too (the setup's "From my
-   disc", or `--disc FOLDER`: the official RPCS3 is downloaded to install it). Otherwise it asks
-   where your files are. You should see your files checked, with anything wrong named.
-3. Let it build, once, in 5 to 30 minutes (longer on a hard disk or an older CPU). Nothing of the game is shipped or downloaded, and nothing is written
-   into your game files.
+2. Start it: the setup, `Project Vekta.exe` in the zip or `./project-vekta` in the Linux folder. It asks one
+   question: **Where is your game?** Pick its folder, its `.pkg` or its `.iso`. A copy it finds by itself (in your
+   RPCS3, or a disc in a drive) is already filled in. A PlayStation Store `.pkg` whose `.rap` licence file is not
+   beside it: you are asked for the `.rap`. Not sure what to pick? Press **I don't know what to pick**.
+3. Check what it found: the edition, what it downloads (the official RPCS3 only when your copy needs it, NVIDIA DLSS
+   only if you ask for it), the space it needs, about how long it takes and any problem with your PC, with its fix.
+   Press **Install**. One bar shows the rest: 5 to 30 minutes,
+   longer on a hard disk or an older CPU. Nothing of the game is shipped or downloaded, and nothing is written into
+   your game files.
 4. Play: **Project Vekta** in the Start menu, or the same program again. You should see the intro movies, then the
    menus.
 
@@ -112,8 +115,9 @@ Every step, with what you see at each: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## What goes online and where your data goes
 
-Nothing, unless you choose it: the port starts no connection of its own. The three you can choose, the NVIDIA DLSS
-download, the official RPCS3 for a game straight from the disc and the new-version check (off by default), and where
+Nothing, unless you choose it: the port starts no connection of its own. The four you can choose, the NVIDIA DLSS
+download, the official RPCS3 when your copy needs it (named before you press Install), one request to see that GitHub
+answers before such a download, and the new-version check (off by default), and where
 saves, settings and logs are kept:
 [docs/PRIVACY.md](docs/PRIVACY.md).
 

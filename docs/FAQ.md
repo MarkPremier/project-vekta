@@ -42,9 +42,11 @@ folders and the launchers bring their own build tools and build it once, in 5 to
 
 ## Do I need RPCS3?
 
-Only for one step, and only if the game is installed there: the setup asks your own RPCS3 to make a decrypted copy
-of the game's EBOOT (and, for the Store copy, of its data archive). If you already have the decrypted `EBOOT.elf`,
-RPCS3 is not needed at all ([INSTALL.md](INSTALL.md)).
+For one step of the install, not to play. The port opens no encrypted file, so the install has RPCS3 make the
+decrypted copies of the game's EBOOT and, where it is encrypted, its data archive: your own RPCS3 when the game is
+installed there, or the official one, which the install downloads after telling you, for a disc copy, a `.pkg`, an
+`.iso` or a game folder copied from a PS3. If you already have the decrypted `EBOOT.elf` and `data_ps3.psarc`, RPCS3
+is not needed at all ([INSTALL.md](INSTALL.md)).
 
 ## Does it run on Linux?
 
@@ -77,8 +79,9 @@ earn one and lists them on a Trophies page. Nothing is sent to the PlayStation N
 
 ## Does anything go online?
 
-Nothing unless you choose it: the optional NVIDIA DLSS download, the official RPCS3 for a game straight from the
-disc, and the new-version check, off by default ([PRIVACY.md](PRIVACY.md)).
+Nothing unless you choose it: the optional NVIDIA DLSS download, the official RPCS3 when your copy is not in an
+RPCS3 of yours (named before you press Install), one request to see that GitHub answers before such a download, and
+the new-version check, off by default ([PRIVACY.md](PRIVACY.md)).
 
 ## Where are my saves and settings?
 

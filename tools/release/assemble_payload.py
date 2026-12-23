@@ -9,8 +9,8 @@ The payload keeps the repository's own layout, so tools/kzbuild.py and tools/rel
 run in a clone (the player's files, the lift and the build go to its work/ like in a clone):
 
   tools/          kzbuild.py, check-game-files.py, edition_map.py, psarc_ls.py, extract_spu_modules.py and, in tools/release/,
-                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, console_feed.py, version_check.py, support.py, sessions.py,
-                  symbols.py, fetch_toolchain.py, build_ffmpeg.py,
+                  firstrun.py, launch.py, rpcs3_import.py, rpcs3_locate.py, rpcs3_disc.py, intake.py, oneq.py, console_feed.py, version_check.py, support.py, sessions.py,
+                  symbols.py, precheck.py, install_record.py, fetch_toolchain.py, build_ffmpeg.py,
                   build_win_deps.py, toolchain.json
   re/             function_seeds.txt (the lift's seeds), eu/address_map.tsv (the EU edition's addresses)
   port/           port/kz1hd (its sources, no tests) and port/cmake/*.cmake
@@ -94,11 +94,17 @@ RULES = [
     ("tools/release/rpcs3_import.py", "tools/release/rpcs3_import.py", "file", {}),
     ("tools/release/rpcs3_locate.py", "tools/release/rpcs3_locate.py", "file", {}),
     ("tools/release/rpcs3_disc.py", "tools/release/rpcs3_disc.py", "file", {}),
+    ("tools/release/intake.py", "tools/release/intake.py", "file", {}),
+    # the one question "Where is your game?" (firstrun.py --interactive, launch.py's first start, the setup)
+    ("tools/release/oneq.py", "tools/release/oneq.py", "file", {}),
     ("tools/release/console_feed.py", "tools/release/console_feed.py", "file", {}),
     ("tools/release/version_check.py", "tools/release/version_check.py", "file", {}),
     ("tools/release/support.py", "tools/release/support.py", "file", {}),
     ("tools/release/sessions.py", "tools/release/sessions.py", "file", {}),
     ("tools/release/symbols.py", "tools/release/symbols.py", "file", {}),
+    # the PC exam before an install and the local install record (support.py and firstrun.py read and write it)
+    ("tools/release/precheck.py", "tools/release/precheck.py", "file", {}),
+    ("tools/release/install_record.py", "tools/release/install_record.py", "file", {}),
     ("tools/release/fetch_toolchain.py", "tools/release/fetch_toolchain.py", "file", {}),
     # toolchain.json's FFmpeg entries name it ("build"): fetch_toolchain.py refuses them without it
     ("tools/release/build_ffmpeg.py", "tools/release/build_ffmpeg.py", "file", {}),

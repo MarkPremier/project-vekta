@@ -139,13 +139,17 @@ with tempfile.TemporaryDirectory() as tmp:
     eu = tmp / "eu"
     make_pkg(eu / "PS3_EXTRA" / "D0F4" / "DATA000.PKG", cid=rd.EU_CONTENT_ID)
     check(rd.find_pkg(eu) == (None, "eu_pkg") and rd.find_pkg(eu / "PS3_EXTRA" / "D0F4" / "DATA000.PKG") == (None, "eu_pkg"),
-          "the EU edition's package is named, and sent to \"Use my RPCS3 install\"")
+          "the EU edition's package is named, with its .rap or the player's RPCS3")
 
     # ---- the disc's package, not the Store's or a damaged one
     rd.DISC_PKG = (len(data), sha(data))
     check(rd.check_pkg(pkg) is None, "the disc's package passes")
     psn = make_pkg(tmp / "psn" / "x.pkg", body=b"package BODY")
     check(len(psn) == len(data) and rd.check_pkg(str(tmp / "psn" / "x.pkg")) == "psn_pkg", "same size, other hash: Store")
+    check(rd.CONTENT_ID + ".rap" in rd.HELP["psn_pkg"] and "Where is your game?" in rd.HELP["psn_pkg"]
+          and rd.EU_CONTENT_ID + ".rap" in rd.HELP["eu_pkg"]
+          and not any(w in v for v in rd.HELP.values() for w in ("Use my RPCS3 install", "From my disc", "--copy")),
+          "a Store package without its .rap: where to put the .rap, by its name; no removed choice or flag is named")
     make_pkg(tmp / "cut" / "x.pkg", body=b"pack")
     check(rd.check_pkg(str(tmp / "cut" / "x.pkg")) == "bad_pkg", "another size: a damaged copy")
     refused = rd.prepare(str(tmp / "w-cut"), str(tmp / "cut" / "x.pkg"), exe=["unused"])
@@ -325,39 +329,18 @@ with tempfile.TemporaryDirectory() as tmp:
     c2 = type("C", (), {"work": str(tmp / "w3"), "paths": {}})()
     probs = firstrun.use_disc(c2, str(tmp / "trilogy.iso"))
     check(probs and probs[0].startswith(rd.HELP["iso"][:30]), f"use_disc returns the problem's text: {probs}")
-    # the first run's questions (--interactive): "5. From my disc" takes the disc's folder; the disc's package typed
-    # where RPCS3's folder is asked (4) goes the disc's way too, instead of "not an RPCS3 folder"
-    real_imp = firstrun.rpcs3_import
-    firstrun.rpcs3_import = lambda: type("NoRpcs3", (), {"resolve": staticmethod(
-        lambda hint: {"status": "not_found", "problems": []})})
-    firstrun.rpcs3_disc = lambda: type("Disc", (), {"is_disc": staticmethod(rd.is_disc), "prepare": staticmethod(
-        lambda work, d, log=None, step=None: rd.prepare(work, d, exe=[str(fake)], log=log, step=step))})
-    for choice, given in (("5", disc), ("4", pkg)):
-        c4 = type("C", (), {"work": str(work), "paths": {}})()
-        said = []
-        answers = iter([choice, str(given), "2"])
-        took = firstrun.offer_rpcs3(c4, None, ask=lambda q: next(answers), say=said.append)
-        check(took and c4.paths.get("eboot") == str(work / "prep" / "EBOOT.elf") and c4.paths.get("game") == str(game)
-              and not any("not an RPCS3 folder" in s for s in said),
-              f"the questions' {choice} with {os.path.basename(given)}: the game from the disc: {c4.paths} {said}")
-    answers = iter(["3", "2"])
-    said = []
-    firstrun.offer_rpcs3(type("C", (), {"work": str(work), "paths": {}})(), None, ask=lambda q: next(answers),
-                         say=said.append)
-    check(any("5. From my disc" in s for s in said) and "From my disc" in firstrun.SHOW_ME_HOW
-          and firstrun.SHOW_ME_HOW in said, "the questions offer the disc, and Show me how says so")
-    firstrun.rpcs3_import = real_imp
     firstrun.rpcs3_disc = real
     a = type("A", (), {"disc": str(disc), "rpcs3": "", "game": None, "eboot": None, "psarc": None, "jobs": 4,
                        "dlss": None})()
     args = launch.firstrun_args(str(tmp), a, environ={})
     check(args == ["--disc", str(disc), "--jobs", "4"], f"the launcher passes --disc on, over --rpcs3: {args}")
-    check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.WRONG_EDITION, "the Store package: edition code")
+    check(launch.classify("disc", [rd.HELP["psn_pkg"]], 1) == launch.FILE_MISSING,
+          "the Store package without its .rap: answer the question again (72)")
     check(launch.classify("data", ["the game did not pass the key of its data archive within 300 s"], 1)
           == launch.EXIT["NO_DATA_KEY"][0] and launch.classify("data", [], 130) == launch.STOPPED,
           "a failed data step: its own code (79), a stop still a stop")
     check(launch.classify("disc", [rd.HELP["no_pkg"]], 1) == launch.FILE_MISSING, "no package: the missing-file code")
-    check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.WRONG_EDITION, "the EU package: edition code")
+    check(launch.classify("disc", [rd.HELP["eu_pkg"]], 1) == launch.FILE_MISSING, "the EU package: answer again (72)")
     check("--disc" in launch.parser().format_help(), "the launcher takes --disc")
 
 # ---- unpacking RPCS3's Windows build (#202: 7-Zip installed on D:, Windows 10's tar cannot open the .7z)

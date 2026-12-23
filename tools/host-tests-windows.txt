@@ -7,3 +7,7 @@ tools/tests/test_firstrun.py
 tools/tests/test_place_checks.py
 tools/tests/test_stage_links.py
 tools/tests/test_version_check.py
+tools/tests/test_precheck.py
+tools/tests/test_install_record.py
+tools/tests/test_oneq.py
+tools/tests/test_intake.py

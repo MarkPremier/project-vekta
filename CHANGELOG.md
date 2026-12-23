@@ -8,8 +8,32 @@ program and folder that build it. Until a release that calls itself playable
 ## [Unreleased]
 
 ### Added
+- One option for any copy of the game: `--copy PATH [--rap FILE]` (`firstrun.py`, the launchers) says what you
+  pointed at (the game in your RPCS3, an installed folder, the Trilogy or European disc's folder or package, a
+  PlayStation Store `.pkg` with its `.rap`, a decrypted disc image `.iso`, decrypted files) and prepares it. Store
+  packages and disc images no longer need RPCS3 installed beforehand or the image opened by hand, and a copy on a USB
+  drive or a mounted image is copied in first; anything else gets one sentence saying what to point at
+  (`tools/release/intake.py`, [docs/GETTING-FILES.md](docs/GETTING-FILES.md#which-copy-to-point-at)). Tried
+  with real copies on Windows and Linux; a US Store package and an original encrypted image are not tried yet.
+- The PC exam before every install (`tools/release/precheck.py`): in a few seconds and before any download it checks
+  the install folder (`[ ] ;`, OneDrive, a removable drive), the free space for your copy, the memory per build job,
+  the processor (x86-64-v3), the Vulkan driver, on Windows Microsoft's Visual C++ runtime that RPCS3 needs and how
+  RPCS3's download will be unpacked, on Linux Python 3.10 and SDL2, and, only after Install and when a download is
+  needed, whether GitHub answers. Each problem comes with one sentence that says what to do. It runs by itself
+  whichever way you install: its warnings are on the screen before Install, and a failed item stops the install
+  there with its fix ([docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
+- A local install record, `work/install-record.jsonl`: each install step's start, end, time and exit code, with the
+  entry door, the copy kind and the edition, and no paths or names. The support package carries it and says at which
+  step the last install stopped, also one closed halfway; `tools/triage.py` shows it. Nothing is sent anywhere.
+- CI builds the port in a folder named with a space and an accent, on every pull request, in a Linux container (with
+  the system's clang, and with the pinned Zig the Linux folder builds with) and on Windows on another drive:
+  everything but the final link, from a stand-in lift (`tools/stub_lift.py`, `tools/hostile-path-build.sh`;
+  `KZ_NO_LINK=1` in `tools/kzbuild.py`).
+- `tools/install-matrix.py`: every accepted copy form through a clean install of a release candidate, in Linux
+  containers and a Windows virtual machine: the one question as the doors ask it, then the install up to the end of
+  the compile; a new release gate ([docs/RELEASE-CRITERIA.md](docs/RELEASE-CRITERIA.md)).
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
-  line, as on Linux (docs/dev/measuring.md).
+  line, as on Linux. Making the report no longer holds up the frame being drawn (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
   from its own page, not shipped with the port), read by `tools/perf/frametimes.py` (docs/dev/measuring.md).
 - `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:
@@ -38,6 +62,34 @@ program and folder that build it. Until a release that calls itself playable
 - Muzzle Flash in PS2 Style also brings back the sparks of bullets on barbed wire, which the HD game lost.
 
 ### Changed
+- Installing asks one question: "Where is your game?" (its folder, its `.pkg` or its `.iso`). It replaces the setup's
+  four choices and the first run's numbered answers ("Use my RPCS3 install", "From my disc", "I have the files
+  ready"), so a disc's folder given where RPCS3's was asked (report 209259) is simply taken. A copy found by itself
+  is offered first; "I don't know what to pick" says what to pick for each kind of copy, and "Advanced" keeps
+  decrypted files and an RPCS3 in another place. A PlayStation Store `.pkg` whose `.rap` is not beside it: you are
+  asked for the `.rap`. Before anything happens one screen says what was found, what is downloaded, the space needed
+  and free, about how long the build takes on this PC and the PC exam's warnings; then one Install and one progress
+  bar. The same question is in the setup (one page, whose button reads Next until the copy is looked at, then
+  Install; without "Build now" the first start asks instead), the zip (a window on Windows, `zenity` or `kdialog` on
+  Linux and the Steam Deck, the console otherwise) and RecompLauncher (one field, and an optional `.rap` field)
+  ([docs/INSTALL.md](docs/INSTALL.md)). The setup asks about NVIDIA DLSS only when an NVIDIA driver is installed, and
+  lists its download on the screen before Install when ticked. An upgrade from 0.8.x starts from the copy it used.
+- The failure messages (exit codes 72, 73 and 74, and the reasons the install gives) now say to answer "Where is your
+  game?" again, or to install the game in your RPCS3 and start again, instead of naming choices and options that are
+  gone ([docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)).
+- The official RPCS3 is downloaded when your copy needs it, without a separate question: the screen before Install
+  names it and its size ([docs/PRIVACY.md](docs/PRIVACY.md)).
+- Windows: the game's sound streaming thread no longer holds a processor core waiting out its short sleeps. A sleep
+  under 1 ms now rests on a high-resolution timer for most of its length and waits out only the rest, so it still
+  ends on time (patch 3051). On a Windows 11 PC at 144 fps that thread went from about 90 to 45 % of a core, the
+  frame rate stayed the same and the slowest frames got a little faster; 0.4 % of those sleeps ended late, by about
+  50 microseconds each. `PS3_USLEEP_NAP=0` restores the old wait. ps3recomp's own `PS3_USLEEP_WAIT_US` is removed:
+  it made 98 % of those sleeps end about 0.2 ms late.
+- Windows: the game's frame clock no longer holds a processor core between its ticks. While the next tick is more
+  than 2.5 ms away it now waits for the graphics queue to have work, up to 1 ms at a time, instead of checking it
+  without pause. On a Windows 11 PC at 60 fps that thread went from about 99 to 36 % of a core with the same frame
+  rate and slowest frames; with the sleep change above, all of the game's threads together went from about 326 to
+  218-234 % of a core. `KZ_FRAME_CLOCK_WAIT=0` restores the old check. Linux is unchanged.
 - The translated game code checks for a pending jump into another piece of code only after the calls that can
   leave one (patch 3049): 66,667 of its 80,476 checks are gone and the program is 2.6 MB smaller. On the Level 1
   route replays the frame rate rose by 2.2 % (144 Hz) and 1.1 % (60 Hz), and the main thread uses about 2 % less
@@ -61,9 +113,9 @@ program and folder that build it. Until a release that calls itself playable
   instead of 15 to 51 ms (two runs each way).
   `PS3RECOMP_VK_TEX_SYNC=1` restores the old behaviour ([docs/dev/measuring.md](docs/dev/measuring.md)).
 - No download carries a key any more. The game's data archive (`data_ps3.psarc.edat`) is now opened by your own
-  RPCS3 on every route, as the EBOOT already was: "Use my RPCS3 install" and "From my disc" have RPCS3 decrypt a copy
-  of it into `work/prep/data_ps3.psarc` before the build (a few minutes more, 3.1 GB in `work`), and "I have the
-  files ready" asks for the decrypted `data_ps3.psarc`. The port's runtime no longer opens `.edat` files: ps3recomp's
+  RPCS3 on every route, as the EBOOT already was: your RPCS3, or the official one, decrypts a copy of it into
+  `work/prep/data_ps3.psarc` before the build (a few minutes more, 3.1 GB in `work`), and decrypted files (Advanced)
+  must include the decrypted `data_ps3.psarc`. The port's runtime no longer opens `.edat` files: ps3recomp's
   EDAT reader and SDATA decryptor are not built (patch 4023) and are left out of the release folders and the source
   archive, and the release scrub refuses a key-like constant in any file ([docs/LEGAL.md](docs/LEGAL.md)). The
   "Preparing the game's data" step after the build does nothing for these copies. An install up to 0.8.2 that opened
@@ -73,8 +125,7 @@ program and folder that build it. Until a release that calls itself playable
   alone does not have. The first run now makes it in "Preparing the game's data", after the build: it starts the game
   once without a window, the game's key goes over a pipe to your RPCS3, and RPCS3 decrypts the archive (about 20 s
   more on an SSD). The key is written to no file and no download holds it. On Windows the first run gives RPCS3 the key the
-  same way, with RPCS3 in a hidden console of its own; that is not yet tried with the real RPCS3
-  ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)). A failed step ends with the new exit code 79.
+  same way, with RPCS3 in a hidden console of its own. A failed step ends with the new exit code 79.
 - The roadmap no longer plans FSR Frame Generation, and its shadows item is gone: the levels captured draw no shadow
   maps whose resolution or distance could be raised ([docs/dev/frame-map.md](docs/dev/frame-map.md)). The known
   issues are brought up to 0.8.2, with the first-person weapon shaking at 60 fps reported on a slower PC (#121) and
@@ -92,6 +143,24 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Windows setup: "Build now" no longer stops at "Preparing the game's data" with "no game folder at work\vfs yet" when
+  the game folder is made of symbolic links. The setup passed Windows' RedirectionGuard on to the build, which then
+  could not open them. A game file that is there but cannot be opened is now reported as that, with the system's error.
+- An install that goes on after its game folder (`work/vfs`) lost its `EBOOT.elf` makes the folder again,
+  instead of skipping the step as done.
+- Linux and the Steam Deck: started without a terminal, the first run's messages and questions now show in a window
+  (`zenity` or `kdialog`), or as a desktop notification, instead of only on the error output nobody sees.
+- Updating a build that had no game folder yet no longer stops with a Python error in the launcher.
+- Linux release folder: the build no longer stops at its last step ("unable to find dynamic system library
+  'spirv-cross-c-shared'") on a PC that has the SPIRV-Cross development package installed.
+- Preparing again after the decrypted data archive was moved or deleted no longer waits five minutes and stops
+  with "the game did not pass the key of its data archive" (exit 79). The game folder the port runs from still
+  named the old archive, so the game never asked for the key; the data step now places the encrypted
+  `data_ps3.psarc.edat` there again first.
+- The shader and pipeline caches now make their folder with every missing folder above it (patch 2122). A
+  `PS3RECOMP_VK_CACHE` naming a nested folder that did not exist yet was never made, so nothing was saved and every
+  run started with cold caches (seen on Windows: `pipeline list: could not rewrite ...`). A folder that cannot be made
+  is now named once in `play.log`, with the reason.
 - The game's own heap no longer grows by about 0.4 MiB each time a level is left for the menus. The game never
   freed a font's kerning lists when it unloaded the font (the PS3 game has the same leak), and the menus' fonts are
   loaded again after every level. Six Level 1 enter and quit cycles now end at the same heap size as the first
@@ -102,17 +171,13 @@ program and folder that build it. Until a release that calls itself playable
   apart. The cadence at 30 is now twice the game clock, 60.000 Hz with no drift (Level 1: 99.6 % of frames even
   against 94.6 %); game time is unchanged.
   `KZ_FLIP_LOCK30=0` brings back the old cadence ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
-- The first run's questions (`scripts\run.cmd`, `scripts/run.sh`) now offer "From my disc": the copied Killzone
-  Trilogy disc's folder, its `DATA000.PKG` or a copy of the European disc's folder, as the setup's "Your game" page
-  and `--disc` take them. A disc folder or package typed where RPCS3's folder is asked is tried as the disc instead
-  of "That folder is not an RPCS3 folder" (RecompLauncher report 209259), and "Show me how" names the disc's way.
-  The folder that holds `DATA000.PKG`, or `PS3_EXTRA` itself, now counts as the disc there and in a launcher's game
-  box.
+- The folder that holds the Killzone Trilogy disc's `DATA000.PKG`, or `PS3_EXTRA` itself, now counts as the disc
+  copy, in the one question and in a launcher's game box.
 - A launcher's game box (RecompLauncher's, or `--game` alone) no longer says "That folder is not an RPCS3 folder"
   (report 209259). Given the game's folder and no RPCS3 that has it, it says the game's `EBOOT.BIN` is encrypted and
   what to give instead. Given a folder without the game, it says the game is not there (no `PARAM.SFO` and no
   `USRDIR`), takes the Killzone HD folder one level down when there is one, names the folders inside it when several
-  hold it, and says that a PlayStation Store copy (a `.rap` licence there) needs your RPCS3 once to install it.
+  hold it, and says that a PlayStation Store copy (a `.rap` licence there) is given as its `.pkg`.
 - Windows on Snapdragon laptops (Adreno GPUs) no longer freeze on the Select Character screen (#233). Qualcomm's
   own Vulkan driver never finished the frames that draw the character models; the game now uses Microsoft's Vulkan
   over Direct3D 12 for the same GPU there, which a tester played level 1 on at 60 fps (patch 2114). Anti-aliasing

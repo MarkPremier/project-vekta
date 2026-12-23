@@ -27,8 +27,9 @@ The Start menu's other entries (installer/vekta.iss [Icons]) run the launcher wi
 check of your game files runs again, and every later step whose inputs changed (ninja rebuilds what changed). It ends
 with a message that says how it went. --open-data ("Open saves folder"): the folder of the saves and settings in
 Explorer. --support-package [--out DIR] ("Make a support package"): tools/release/support.py's zip, on the Desktop. --build-if-needed (the launcher, Project
-Vekta.exe, passes it): before the first build, run.cmd opens in a console of its own, then the game starts if it
-built. With a build there that this install's files did not make (stale_build: its build-stamp.json names another
+Vekta.exe, passes it): before the first build with nothing given or saved, the one question, "Where is your game?"
+(tools/release/oneq.py: a small window of the system's own on Windows, zenity or kdialog on Linux with no terminal,
+the console's question in a terminal), then firstrun.py --copy with one bar, then the game starts if it built. With a build there that this install's files did not make (stale_build: its build-stamp.json names another
 version, patch set or DLSS choice, as after an install over an earlier release without the build in the setup),
 firstrun.py --bar rebuilds it first in a console of its own (run.cmd when no paths were saved yet), so the game of
 an earlier version never starts from the new install. A game that ends within EARLY_EXIT seconds without its window
@@ -46,7 +47,8 @@ line. The game is told KZ_CRASH_DIR (work/crash, where it writes its crash and h
 GPU, killed, or an error code: not a quit or a clean exit) gets a message with what the code means and the crash
 signature, and the offer of a support package; after it is made, the offer to open GitHub's bug form in the browser,
 filled in (issue_url(); only on a yes: nothing is sent, the player attaches the zip). On Linux the question is asked
-only in a terminal; elsewhere the text goes to stderr. A session that started and never ended (the PC lost power, the
+in a terminal, or with zenity or kdialog when there is none; every message goes to stderr and, on Linux with no
+terminal, to a window too (oneq.linux_message: before 0.9.0 a player with no terminal saw nothing). A session that started and never ended (the PC lost power, the
 launcher was stopped) is named once at the next start, with the same offer.
 
 After Project Pyrrhus's and Project Helghast's tools/release/launch.py (undecuple, MIT), which decide the same
@@ -199,6 +201,17 @@ def started_by(root, environ):
     return "zip"
 
 
+def open_error(path):
+    """Why a path that exists is no file os.path.isfile accepts: it hides the system's error (WinError 448 is a link
+    that Windows' RedirectionGuard refuses to follow)."""
+    try:
+        os.stat(path)
+    except OSError as err:
+        code = getattr(err, "winerror", None)
+        return f"{err.strerror} ({f'WinError {code}' if code else f'errno {err.errno}'})"
+    return "it is not a file"
+
+
 def plan(root, environ=None, fullscreen=False, data_step=False):
     """(argv, cwd, env, log path); ValueError names the missing step. cwd is data_dir's folder. data_step: the call
     from kzbuild.py data, which starts the game while work/vfs has only the .edat."""
@@ -210,6 +223,8 @@ def plan(root, environ=None, fullscreen=False, data_step=False):
     first = "run.cmd" if kzbuild.WINDOWS else "tools/install.sh"
     eboot = os.path.join(e["KZ_VFS"], "PS3_GAME", "USRDIR", "EBOOT.elf")
     if not os.path.isfile(eboot):
+        if os.path.lexists(eboot):
+            raise ValueError(f"{eboot} is there but cannot be opened: {open_error(eboot)}")
         raise ValueError(f"no game folder at {e['KZ_VFS']} yet: run {first} first")
     if not os.path.isfile(exe):
         raise ValueError(f"no build at {exe} yet: run {first} first")
@@ -282,17 +297,34 @@ def run(argv, cwd, env, log, poll=1.0):
         return p.wait()
 
 
+def in_terminal():
+    """A terminal the player reads: stdin and stderr are one (Linux started from a shell, not from Steam, a file
+    manager or a menu entry)."""
+    return all(s is not None and s.isatty() for s in (sys.stdin, sys.stderr))
+
+
 def notify(text, error=True):
-    """A message the player sees: stderr, or a message box under pythonw (the launcher's Python has no console)."""
+    """A message the player sees: stderr, or a message box under pythonw (the launcher's Python has no console). On
+    Linux with no terminal (the Steam Deck, a file manager, a menu entry) a window too (zenity or kdialog, else a
+    notification: oneq.linux_message), as stderr is read by no one there."""
     if sys.stderr is not None:
         print(f"launch: {text}", file=sys.stderr)
+        if not kzbuild.WINDOWS and not in_terminal():
+            import oneq
+            oneq.linux_message(text, error=error)
     elif kzbuild.WINDOWS:
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, text, "Project Vekta", 0x10 if error else 0x40)
 
 
 def ask(text):
-    """Yes or no: a message box under pythonw, else a question on the console (no console: no)."""
+    """Yes or no: a message box under pythonw, else a question on the console; on Linux with no terminal zenity or
+    kdialog (neither there: no)."""
+    if not kzbuild.WINDOWS and sys.stdin is not None and not in_terminal():
+        import oneq
+        if sys.stderr is not None:   # as notify: Steam's or the session's log keeps what the window said
+            print(f"launch: {text}", file=sys.stderr)
+        return bool(oneq.linux_ask(text))
     if sys.stdin is None or sys.stdout is None:
         if not kzbuild.WINDOWS:
             return False
@@ -381,11 +413,22 @@ def stale_build(root):
     return None
 
 
+def window_ui(root):
+    """Linux with no terminal (the Steam Deck, a file manager): the zenity or kdialog UI whose progress window shows a
+    build, else None (Windows opens a console of its own; a terminal shows the bar)."""
+    if kzbuild.WINDOWS or in_terminal():
+        return None
+    import oneq
+    ui = oneq.pick_ui(os.path.join(root, "work"), False)
+    return ui if hasattr(ui, "progress") else None
+
+
 def update_build(root, run=subprocess.run):
     """--build-if-needed with a stale build: rebuild it; True when the game may start."""
     if not os.path.isfile(os.path.join(root, "work", "paths.env")):
         return first_run(root) == 0
-    rc, result, reasons = rebuild(root, run)
+    ui = window_ui(root)
+    rc, result, reasons = run_build(root, [], ui) if ui else rebuild(root, run)
     if rc == 0 and "ok=1" in result:
         return True
     why = "\n".join(reasons) or (result or f"exit {rc}")
@@ -489,15 +532,18 @@ def desktop(environ=None):
 
 def can_ask():
     """Whether a yes or no can be asked: a message box on Windows, a terminal on Linux (a launcher's pipe never
-    answers)."""
+    answers), or on Linux with no terminal a zenity or kdialog window (ask() uses it)."""
     if kzbuild.WINDOWS:
         return True
-    return sys.stdin is not None and sys.stdin.isatty() and sys.stdout is not None
+    if sys.stdin is not None and sys.stdin.isatty() and sys.stdout is not None:
+        return True
+    import oneq
+    return sys.stdin is not None and oneq.linux_tool() is not None
 
 
 def ask_note():
-    """report.txt's text: a line typed in a terminal (Enter skips); nothing under a message box."""
-    if not can_ask() or sys.stdin is None or sys.stdout is None:
+    """report.txt's text: a line typed in a terminal (Enter skips); nothing under a message box or a window."""
+    if kzbuild.WINDOWS or sys.stdin is None or sys.stdout is None or not in_terminal():
         return ""
     try:
         return input("What were you doing when it happened? One line for report.txt in the package (Enter skips): ")
@@ -645,41 +691,49 @@ INPUTS = (("game", "KZ_GAME"), ("eboot", "KZ_EBOOT"), ("psarc", "KZ_PSARC"))
 
 
 def is_disc(path):
-    """rpcs3_disc.is_disc: RecompLauncher's one game box takes the disc or its package too (recomplauncher.json), so a
+    """intake.is_disc: RecompLauncher's one game box takes the disc or its package too (recomplauncher.json), so a
     disc given as --game goes the --disc way."""
-    import rpcs3_disc
-    return rpcs3_disc.is_disc(path)
+    import intake
+    return intake.is_disc(path)
+
+
+def nothing_given(root, a, environ=None):
+    """No copy, no file, no RPCS3 folder given, none in the environment, and no paths saved by an earlier run."""
+    environ = os.environ if environ is None else environ
+    return not any(getattr(a, n, None) for n in ("game", "eboot", "psarc", "disc", "copy")) and \
+        getattr(a, "rpcs3", None) is None and not any(environ.get(v) for _, v in INPUTS) and \
+        not os.path.isfile(os.path.join(root, "work", "paths.env"))
 
 
 def firstrun_args(root, a, environ=None):
-    """firstrun.py's options for what the launcher was given: --game, --eboot, --psarc (the KZ_* variables are read by
-    firstrun.py itself, and all of them are saved in work/paths.env once the check passes) and --rpcs3 [DIR]. With
-    nothing given or saved, --rpcs3: RPCS3 and the game in their usual places, so that a first start asks nothing.
-    A game folder without a decrypted EBOOT (--game, no --eboot nor KZ_EBOOT) is the folder RPCS3 installed, with
-    its encrypted EBOOT.BIN: it is also the hint of --rpcs3, so that the player's RPCS3 makes the decrypted copy (a
-    launcher such as RecompLauncher passes only the game folder); firstrun.py takes --game and --rpcs3 naming the same
-    folder as the game box's (rpcs3_import.game_field). --disc PATH (the disc with no RPCS3 installed,
-    rpcs3_disc.py) is passed on as it is and wins over the RPCS3 route; a --game that is the disc (is_disc) is taken as
-    --disc."""
+    """firstrun.py's options for what the launcher was given. The game field (--game alone, as RecompLauncher's one
+    box passes it: an installed game folder, a disc's folder, a .pkg or an .iso) and --copy go to firstrun.py --copy
+    PATH (tools/release/intake.py says what the copy is and how to make it ready), with --rap FILE for a PlayStation
+    Store package's licence. --game with --eboot (or KZ_EBOOT) and --psarc are the decrypted files, passed on as they
+    are (all of them are saved in work/paths.env once the check passes); --disc PATH and --rpcs3 [DIR] too. With
+    nothing given or saved, --rpcs3: RPCS3 and the game in their usual places, for a launcher that asks nothing
+    (--prepare); the launcher's own first start asks the one question first (first_run)."""
     environ = os.environ if environ is None else environ
     game, disc = getattr(a, "game", None), getattr(a, "disc", None)
-    if game and not disc and is_disc(game):
-        game, disc = None, game
+    copy, rap = getattr(a, "copy", None), getattr(a, "rap", None)
+    # --game X --rpcs3 DIR keeps both: the game in that RPCS3 (firstrun.py's --rpcs3 way, which reads the hint); a
+    # --copy would drop the RPCS3 the player named
+    if game and not copy and not disc and not getattr(a, "eboot", None) and not environ.get("KZ_EBOOT") and \
+            not getattr(a, "rpcs3", None):
+        game, copy = None, game
     out = []
     for name, _ in INPUTS:
         v = game if name == "game" else getattr(a, name, None)
         if v:
             out += ["--" + name, os.path.abspath(v)]
-    given = bool(out)
     rpcs3 = getattr(a, "rpcs3", None)
-    if disc:
+    if copy:
+        out += ["--copy", os.path.abspath(copy)] + (["--rap", os.path.abspath(rap)] if rap else [])
+    elif disc:
         out += ["--disc", os.path.abspath(disc)]
     elif rpcs3 is not None:
         out += ["--rpcs3"] + ([os.path.abspath(rpcs3)] if rpcs3 else [])
-    elif game and not getattr(a, "eboot", None) and not environ.get("KZ_EBOOT"):
-        out += ["--rpcs3", os.path.abspath(game)]
-    elif not given and not any(environ.get(v) for _, v in INPUTS) and \
-            not os.path.isfile(os.path.join(root, "work", "paths.env")):
+    elif nothing_given(root, a, environ):
         out.append("--rpcs3")
     if getattr(a, "jobs", None):
         out += ["--jobs", str(a.jobs)]
@@ -711,17 +765,26 @@ def classify(step, reasons, rc, timed_out=False):
         return NO_RPCS3
     if step == "data":
         return EXIT["NO_DATA_KEY"][0]
+    if any(rpcs3_disc.HELP[k][:40] in text for k in ("psn_pkg", "eu_pkg")):
+        return FILE_MISSING   # a Store package that needs its .rap: "answer the question again", not another edition
     if "DIFFERENT" in text or rpcs3_import.HELP["wrong_file"][:40] in text or \
-            any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "psn_pkg", "bad_pkg", "eu_pkg")):
+            any(rpcs3_disc.HELP[k][:40] in text for k in ("not_pkg", "bad_pkg")):
         return WRONG_EDITION
-    if step in ("check", "rpcs3", "disc"):
+    if step in ("check", "rpcs3", "disc", "copy"):
         return FILE_MISSING
     return BUILD_FAILED
 
 
+def progress_fields(line):
+    """A PROGRESS line's key=value fields; file=, always the last one, is the rest of the line (names have spaces)."""
+    head, _, name = line.partition(" file=")
+    f = dict(kv.split("=", 1) for kv in head.split()[1:] if "=" in kv)
+    return dict(f, file=name.strip()) if name.strip() else f
+
+
 def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     """--prepare: firstrun.py without a window or a question. Prints 'progress <0..1> <text>' lines, and on a
-    failure one 'reason <text>' line at the end; returns 0 when built, else kz_exit.h's code. --timeout SECS stops
+    failure one 'Reason: <text>' line at the end (RecompLauncher shows it to the player as it is); returns 0 when built, else kz_exit.h's code. --timeout SECS stops
     the run cleanly (firstrun.py's stop file; the next run resumes) and returns STOPPED."""
     import firstrun
     import threading
@@ -729,6 +792,7 @@ def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     labels = {st.name: st.label for st in firstrun.STEPS}
     labels["rpcs3"] = "Making the decrypted copies with your RPCS3"
     labels["disc"] = "Installing the game from your disc with the official RPCS3"
+    labels["copy"] = "Getting your game ready"
     stop = os.path.join(root, "work", "logs", "prepare-stop")
     os.makedirs(os.path.dirname(stop), exist_ok=True)
     if os.path.exists(stop):
@@ -748,7 +812,7 @@ def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     for line in p.stdout:
         line = line.rstrip("\n")
         if line.startswith("PROGRESS "):
-            f = dict(kv.split("=", 1) for kv in line.split()[1:] if "=" in kv)
+            f = progress_fields(line)
             label = labels.get(f.get("name"), f.get("name", ""))
             if f.get("file"):
                 label += f" ({f['file']})"
@@ -765,36 +829,185 @@ def prepare(root, a, out=None, popen=subprocess.Popen, poll=1.0):
     code = classify(step, reasons, rc, timed.is_set())
     why = (f"stopped after {a.timeout} s (--timeout): " + EXIT_TEXT[code]) if timed.is_set() else \
         (reasons[0] if reasons else EXIT_TEXT[code])
-    print(f"reason {' '.join(why.split())}", file=out, flush=True)
+    print(f"Reason: {' '.join(why.split())}", file=out, flush=True)
     return code
 
 
-def first_run(root, a):
-    """Before the first build (--build-if-needed): firstrun.py --bar in a console of its own (on Windows; on Linux
-    in this terminal) with what the launcher was given, else RPCS3's usual places, asking nothing. When that finds no
-    RPCS3 and nothing was given, the first run's questions (scripts/run.cmd, scripts/run.sh) where a console can show
-    them. Returns 0 when built, else kz_exit.h's code; the reason is told."""
-    args = firstrun_args(root, a)
+DLSS_GUI = ("NVIDIA DLSS (optional, for NVIDIA RTX graphics cards): download it from NVIDIA during the build?\n\n"
+            "Yes means you accept NVIDIA's DLSS SDK licence: {url}\n\nNo: the game uses AMD FSR 3.1 instead. You can "
+            "change this later with {script} --dlss accept.")
+
+
+def dlss_question(root, ui):
+    """The DLSS question of the window door, asked once (work/dlss-choice keeps the answer): a function for
+    oneq.choose that returns the confirmation's line, or None."""
+    import firstrun
+    work = os.path.join(root, "work")
+
+    def ask_once():
+        import oneq
+        if firstrun.dlss_unavailable() or not oneq.nvidia_present():
+            return None   # no NVIDIA driver on this Windows PC: DLSS could not run, so it is not asked
+        choice = firstrun.read_dlss(work)
+        if not choice:
+            choice = "accept" if ui.yes_no(DLSS_GUI.format(
+                url=firstrun.DLSS_LICENSE_URL, script="scripts\\run.cmd" if kzbuild.WINDOWS else "scripts/run.sh")) else "decline"
+            firstrun.write_dlss(work, choice)
+        return "NVIDIA DLSS: downloaded from NVIDIA during the build." if choice == "accept" else None
+    return ask_once
+
+
+def run_build(root, args, ui=None, popen=subprocess.Popen, run=subprocess.run):
+    """firstrun.py --bar with args: on Windows in a console of its own (its one bar), on Linux into ui's progress
+    window (LinuxUi.progress, fed by the PROGRESS lines), else in this terminal. (exit code, RESULT line, [REASON])."""
+    import firstrun
     status = os.path.join(root, "work", "logs", "first-status.txt")
     os.makedirs(os.path.dirname(status), exist_ok=True)
     if os.path.exists(status):
         os.remove(status)
-    new_console = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-    rc = subprocess.run([console_python(root), os.path.join(HERE, "firstrun.py"), "--root", root, "--bar",
-                         "--status-file", status, *args], cwd=root, env=firstrun_env(root),
-                        creationflags=new_console).returncode
+    argv = [console_python(root), os.path.join(HERE, "firstrun.py"), "--root", root, "--status-file", status, *args]
+    prog = ui.progress() if ui is not None and hasattr(ui, "progress") else None
+    if prog is None:
+        rc = run(argv[:4] + ["--bar"] + argv[4:], cwd=root, env=firstrun_env(root),
+                 creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0)).returncode
+    else:
+        show, close = prog
+        labels = {st.name: st.label for st in firstrun.STEPS}
+        labels.update(copy="Getting your game ready", rpcs3="Making the decrypted copies with your RPCS3",
+                      disc="Installing the game from your disc with the official RPCS3")
+        p = popen(argv, cwd=root, env=firstrun_env(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                  encoding="utf-8", errors="replace")
+        for line in p.stdout:
+            if line.startswith("PROGRESS "):
+                f = progress_fields(line)
+                text = labels.get(f.get("name"), f.get("name", "")) + (f" ({f['file']})" if f.get("file") else "")
+                show(min(99.0, float(f.get("pct", 0))), text)
+        rc = p.wait()
+        close()
     result, reasons = status_reasons(status)
+    return rc, result, reasons
+
+
+SUPPORT_OFFER = ("Make a support package now? It is a zip of the logs for a bug report. Nothing is sent "
+                 "anywhere.")
+
+
+def run_in_terminal(root, argv, popen=None, sleep=time.sleep, start_wait=20.0, alive=None):
+    """argv (the first run's console questions) in a new terminal window (oneq.terminal_argv with its markers),
+    waited for until the questions end, even when the terminal program returns at once (gnome-terminal): 0 when
+    built, else kz_exit.h's code; None when no terminal could be opened or it never started the questions."""
+    import oneq
+    done = os.path.join(root, "work", "logs", "terminal-done")
+    os.makedirs(os.path.dirname(done), exist_ok=True)
+    for f in (done, done + ".started"):
+        if os.path.exists(f):
+            os.remove(f)
+    term = oneq.terminal_argv(argv, done=done)
+    if not term:
+        return None
+    alive = alive or _pid_alive
+    try:
+        p = (popen or subprocess.Popen)(term, cwd=root)
+    except OSError:
+        return None
+    t0 = time.monotonic()
+    while not os.path.exists(done):
+        if os.path.exists(done + ".started"):
+            try:
+                with open(done + ".started", encoding="ascii") as f:
+                    pid = int(f.read().strip() or 0)
+            except (OSError, ValueError):
+                pid = 0
+            if pid and not alive(pid) and not os.path.exists(done):
+                return STOPPED   # the window was closed while the questions were open
+        elif p.poll() is not None and time.monotonic() - t0 > start_wait:
+            return None
+        sleep(0.5)
+    try:
+        with open(done, encoding="ascii") as f:
+            rc = int(f.read().strip() or 1)
+    except (OSError, ValueError):
+        rc = 1
+    return 0 if rc == 0 else (STOPPED if rc == 130 else NOT_PREPARED)
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+
+
+def ask_first(root, a=None):
+    """The launcher's first start with nothing given or saved: the one question (oneq.choose) in the system's own
+    window (WinUi on Windows; zenity or kdialog on Linux with no terminal), or the first run's console questions in
+    this terminal or a new one (scripts/run.sh, run.cmd when PowerShell cannot show the window). Returns 0 when
+    built, else kz_exit.h's code; None when no question can be shown at all (the automatic search then runs, as
+    before 0.9.0)."""
+    import oneq
+    work = os.path.join(root, "work")
+    tty = not kzbuild.WINDOWS and in_terminal()
+    ui = oneq.pick_ui(work, tty)
+    script = os.path.join(root, "scripts", "run.cmd" if kzbuild.WINDOWS else "run.sh")
+    if not os.path.isfile(script):
+        script = None
+
+    def console(argv):
+        rc = subprocess.run(argv, cwd=root, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0)).returncode
+        return 0 if rc == 0 else (STOPPED if rc == 130 else NOT_PREPARED)
+    questions = (["cmd.exe", "/c", script] if kzbuild.WINDOWS else ["sh", script]) if script else \
+        [console_python(root), os.path.join(HERE, "firstrun.py"), "--root", root, "--interactive", "--bar"]
+    if ui == "console":
+        return console(questions)
+    if ui is None:
+        return run_in_terminal(root, questions)
+    choice = oneq.choose(ui, root, work, dlss=dlss_question(root, ui))
+    if getattr(ui, "failed", False):
+        # PowerShell, zenity or kdialog could not show its window: the console's questions (a new terminal on Linux)
+        return console(questions) if kzbuild.WINDOWS else run_in_terminal(root, questions)
+    if choice is None:
+        return STOPPED
+    args = choice.args + (["--jobs", str(a.jobs)] if getattr(a, "jobs", None) else [])
+    rc, result, reasons = run_build(root, args, ui)
     if rc == 0 and "ok=1" in result:
         return 0
     step = re.search(r"step=(\S+)", result)
     code = classify(step.group(1) if step else "", reasons, rc)
-    ask_here = kzbuild.WINDOWS or (sys.stdin is not None and sys.stdin.isatty())
+    if code != STOPPED and ui.yes_no("\n".join([EXIT_TEXT[code]] + reasons[:3]) + "\n\n" + SUPPORT_OFFER):
+        support_package(root, note="")
+    return code
+
+
+def first_run(root, a=None):
+    """Before the first build (--build-if-needed). With nothing given or saved: the one question first (ask_first).
+    Else firstrun.py --bar in a console of its own (on Windows; on Linux in this terminal) with what the launcher was
+    given. When no question could be shown and the automatic search finds no RPCS3, the first run's questions
+    (scripts/run.cmd, scripts/run.sh) where a console can show them. Returns 0 when built, else kz_exit.h's code; the
+    reason is told."""
+    if nothing_given(root, a):
+        rc = ask_first(root, a)
+        if rc is not None:
+            return rc
+    args = firstrun_args(root, a)
+    # Linux with no terminal: the build in zenity's or kdialog's progress window (it ran out of sight before)
+    rc, result, reasons = run_build(root, args, window_ui(root))
+    if rc == 0 and "ok=1" in result:
+        return 0
+    step = re.search(r"step=(\S+)", result)
+    code = classify(step.group(1) if step else "", reasons, rc)
+    ask_here = kzbuild.WINDOWS or in_terminal()
     script = os.path.join(root, "scripts", "run.cmd" if kzbuild.WINDOWS else "run.sh")
     if code == NO_RPCS3 and args == ["--rpcs3"] and ask_here and os.path.isfile(script):
         argv = ["cmd.exe", "/c", script] if kzbuild.WINDOWS else ["sh", script]
-        rc = subprocess.run(argv, cwd=root, creationflags=new_console).returncode
+        rc = subprocess.run(argv, cwd=root, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0)).returncode
         return 0 if rc == 0 else (STOPPED if rc == 130 else NOT_PREPARED)
-    notify("\n".join([EXIT_TEXT[code]] + reasons[:3]))
+    if code == STOPPED:
+        notify("\n".join([EXIT_TEXT[code]] + reasons[:3]))
+    else:
+        offer_report(root, "\n".join([EXIT_TEXT[code]] + reasons[:3]))
     return code
 
 
@@ -818,7 +1031,7 @@ def parser():
                          "project-vekta pass it)")
     ap.add_argument("--prepare", action="store_true",
                     help="check the files and build without a window or a question: 'progress <0..1> <text>' lines, "
-                         "a 'reason <text>' line on a failure, exit 0 when built (else kz_exit.h's code)")
+                         "a 'Reason: <text>' line on a failure, exit 0 when built (else kz_exit.h's code)")
     ap.add_argument("--timeout", type=float, metavar="SECS", help="with --prepare: stop after SECS (it resumes)")
     ap.add_argument("--jobs", type=int, metavar="N",
                     help="parallel build jobs (default: KZ_JOBS, else from free memory); fewer for a PC that gets "
@@ -828,6 +1041,9 @@ def parser():
                         help=f"your {name} ({var}; kept in work/paths.env)")
     ap.add_argument("--rpcs3", nargs="?", const="", metavar="DIR",
                     help="take the game from your RPCS3 (DIR, else its usual places)")
+    ap.add_argument("--copy", metavar="PATH",
+                    help="your game: a folder, a .pkg or an .iso (any copy the port takes: tools/release/intake.py)")
+    ap.add_argument("--rap", metavar="FILE", help="with --copy: the .rap licence file of a PlayStation Store package")
     ap.add_argument("--disc", metavar="PATH",
                     help="install the game from your Killzone Trilogy disc (its folder, or PS3_EXTRA's package) or "
                          "your European Killzone disc (a copy of its folder) with the official RPCS3, downloaded for "

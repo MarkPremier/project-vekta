@@ -1,9 +1,11 @@
 @echo off
-rem Project Vekta, Windows release folder (scripts\run.cmd): the first run, with its questions. Asks where your own files are (docs\GETTING-FILES.md),
-rem checks them, then lifts the game's code and compiles the port here with the bundled toolchain, with one
-rem progress bar (tools\release\firstrun.py). Run it again after moving your files; a stopped run resumes.
-rem Nothing is downloaded, except NVIDIA DLSS if you accept its licence when asked (run.cmd --dlss accept or
-rem --dlss decline changes the answer later). The log is in work\logs\.
+rem Project Vekta, Windows release folder (scripts\run.cmd): the first run in a console. Asks one question, "Where
+rem is your game?" (a folder, a .pkg or an .iso; tools\release\oneq.py), shows what it found, then on Install makes
+rem the copy ready, lifts the game's code and compiles the port here with the bundled toolchain, with one progress
+rem bar (tools\release\firstrun.py). Run it again after moving your files; a stopped run resumes. Only the official
+rem RPCS3 is downloaded when your copy needs it (the question says so first), and NVIDIA DLSS if you accept its
+rem licence when asked (only on a PC with an NVIDIA driver; run.cmd --dlss accept or --dlss decline changes the
+rem answer later). The log is in work\logs\.
 setlocal
 cd /d "%~dp0.."
 set "PY=%~dp0..\work\toolchain-cache\python\python.exe"

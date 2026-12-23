@@ -18,6 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import firstrun  # noqa: E402
 
+# the PC check before the routes reads this PC (its space, memory, CPU): out of these runs (test_firstrun tests it)
+firstrun.precheck = lambda: None
+
 os.environ.pop("KZ_LINUX_TOOLCHAIN", None)   # the tests set it themselves where it matters (DLSS below)
 
 fails = 0
@@ -64,6 +67,9 @@ def fake_tree(tmp):
         "    os.makedirs(os.path.join(w, 'ps3recomp-patched', 'libs'), exist_ok=True)\n"
         "    open(os.path.join(w, 'ps3recomp-patched', '.patchset'), 'w').write('set\\n')\n"
         "    open(os.path.join(w, 'ps3recomp-patched', 'libs', 'a.c'), 'w').write('patched\\n')\n"
+        "if cmd == 'vfs':\n"
+        "    os.makedirs(os.path.join(w, 'vfs', 'PS3_GAME', 'USRDIR'), exist_ok=True)\n"
+        "    open(os.path.join(w, 'vfs', 'PS3_GAME', 'USRDIR', 'EBOOT.elf'), 'w').write('elf')\n"
         "if cmd == 'build':\n"
         "    print('[1/2] cc a')\n"
         "    print('[2/2] link KZ1HD')\n")
@@ -174,6 +180,10 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out, calls, _, _ = run(root, game)
     check(calls == ["check", "lift", "build", "data"], f"... and not done once one is gone: {calls}")
 
+    (root / "work/vfs/PS3_GAME/USRDIR/EBOOT.elf").unlink()
+    rc, out, calls, _, _ = run(root, game)
+    check(calls == ["check", "vfs", "build", "data"], f"a game folder without its EBOOT.elf is made again: {calls}")
+
     (root / "re/function_seeds.txt").write_text("changed\n")
     rc, out, calls, _, _ = run(root, game)
     check(calls == ["check", "lift", "build", "data"], f"a changed lift input re-runs the lift only: {calls}")
@@ -257,71 +267,131 @@ with tempfile.TemporaryDirectory() as tmp:
     check(sorted(p.name for p in (root / "work").iterdir()) == before and "kzbuild.py" in out.getvalue(),
           "--dry-run prints the plan and writes nothing")
 
-    # --interactive: a failed check asks for the failing file only, then asks once about DLSS, then builds. With paths
-    # saved by an earlier install (no offer at the start), a failed check offers the RPCS3 route once (Enter: no)
-    answers = iter(["", str(tmp / "nowhere.elf"), "", "", "", str(game / "EBOOT.elf"), "n"])
+    # --interactive: one question (tools/release/oneq.py, its own test is test_oneq.py), with intake.py and
+    # precheck.py (packages 1 and 2) as stand-ins. "?" shows what to pick, a copy that is no game says why and asks
+    # again, DLSS is asked once before the confirmation, Install makes the copy ready (intake.prepare) and builds, all
+    # on one bar. A copy the check refuses asks the question again; a CPU below the build's level ends the run.
+    import oneq  # noqa: E402
+    prepared = []
+
+    class FakeIntake:
+        @staticmethod
+        def find(hint=None):
+            return []
+
+        @staticmethod
+        def identify(path, rap=None, work=None):
+            if path.endswith("bad"):
+                return {"kind": "unknown", "result": "problem", "code": "not_a_game", "path": path,
+                        "message": "That is a picture, not a game."}
+            return {"kind": "disc-us", "edition": "trilogy-us", "title": "NPUA80856", "path": path,
+                    "need_rpcs3": 0, "need_rap": 0, "need_bytes": 0, "result": "ok"}
+
+        @staticmethod
+        def prepare(work, ident, exe=None, log=None, step=None):
+            prepared.append(ident["path"])
+            if ident["path"].endswith("broken"):
+                return {"status": "problems", "problems": [{"text": "RPCS3 stopped."}]}
+            step(0, 1, "EBOOT.BIN")
+            log("prepared")
+            return {"status": "ok", "game": str(game), "eboot": str(game / "EBOOT.elf"),
+                    "psarc": str(game / "data_ps3.psarc"), "problems": []}
+    real_intake, real_pre = oneq.intake, oneq.precheck
+    class FakePre:   # precheck.py's space item: the work folder's drive, as the confirmation shows it
+        @staticmethod
+        def check(root, work, game=None, need_bytes=None, online=False):
+            return [{"item": "space", "status": "ok", "detail": "", "fix": "", "need": 9 << 30, "free": 99 << 30}]
+    oneq.intake, oneq.precheck = (lambda: FakeIntake), (lambda: FakePre)
+    real_nvidia = oneq.nvidia_present
+    oneq.nvidia_present = lambda *a, **k: True   # the DLSS question is asked on any PC here (Windows: NVIDIA only)
     real_license = firstrun.fetch_license
     firstrun.fetch_license = lambda c: str(tmp / "LICENSE.txt")   # no network in a test
-    real_import = firstrun.rpcs3_import   # no RPCS3 of this machine: the offer is tested in test_rpcs3_import.py
-    firstrun.rpcs3_import = lambda: type("NoRpcs3", (), {"resolve": staticmethod(
-        lambda hint: {"status": "not_found", "problems": []})})
     asked = []
-
-    def ask(q):
-        asked.append(q)
-        return next(answers)
 
     class A:
         status_file = stop_file = None
         desktop = False
-    c = ctx(root, game)
-    os.environ["FAIL_STEP"] = ""
-    real = firstrun.Runner.run
+        rpcs3 = None
 
-    def run_once(self):
-        # the first check fails because the EBOOT path does not exist
-        if self.steps[0].name == "check" and not os.path.exists(self.ctx.paths["eboot"]):
-            os.environ["FAIL_STEP"] = "check"
-        rc = real(self)
-        os.environ["FAIL_STEP"] = ""
-        return rc
-    firstrun.Runner.run = run_once
-    said = []
-    console = io.StringIO()
-    rc = firstrun.interactive(c, A(), ask=ask, say=said.append, out=console)
-    firstrun.Runner.run = real
-    firstrun.fetch_license = real_license
-    firstrun.rpcs3_import = real_import
-    os.environ.pop("FAIL_STEP", None)
-    check(rc == 0, f"--interactive builds once the check passes: {said[-2:]}")
-    check(any(firstrun.DLSS_LICENSE_URL in s and str(tmp / "LICENSE.txt") in s for s in said) and
-          c.dlss == "decline" and firstrun.read_dlss(c.work) == "decline" and firstrun.cmd_dlss(c) == [],
-          "--interactive asks about DLSS once, with the licence's link and text; no is kept and fetches nothing")
-    check("PROGRESS " not in console.getvalue() and "RESULT " not in console.getvalue() and "100.0%" in console.getvalue(),
-          "the console shows the bar, not the protocol lines")
-    check(sum("EBOOT" in q for q in asked) == 2 and len([q for q in asked if "DLSS" not in q]) == 6,
-          f"after a failed check only the failing file is asked again: {len(asked)} questions")
-    check(sum(q.startswith("Your choice") for q in asked) == 1 and any("I have the files ready" in s for s in said),
-          f"a failed check with saved paths offers the RPCS3 route once: {asked}")
+    def interact(replies, fail_first=None):
+        answers = iter(replies)
+        said, console = [], io.StringIO()
+        asked.clear()
 
-    # A CPU below the build's level fails the check with its own line: --interactive says why and ends there, without
-    # asking for files again or offering RPCS3 (neither could fix it)
-    firstrun.rpcs3_import = lambda: type("NoRpcs3", (), {"resolve": staticmethod(
-        lambda hint: {"status": "not_found", "problems": []}), "rpcs3_root_of": staticmethod(lambda p: str(tmp))})
-    asked.clear()
-    said.clear()
-    answers = iter([""] * 40)
-    os.environ["FAIL_STEP"] = "cpu"
+        def ask(q):
+            asked.append(q)
+            try:
+                return next(answers)
+            except StopIteration:
+                raise EOFError(f"no answer left for {q!r}; asked {asked}; said {said[-8:]}") from None
+        real = firstrun.Runner.run
+        state = {"failed": False}
+
+        def run_once(self):
+            if fail_first and not state["failed"]:
+                os.environ["FAIL_STEP"] = fail_first
+                state["failed"] = True
+            rc = real(self)
+            os.environ["FAIL_STEP"] = ""
+            return rc
+        firstrun.Runner.run = run_once
+        try:
+            c = ctx(root, game)
+            c.paths = {}
+            c.dlss = firstrun.read_dlss(c.work)   # as main() does
+            rc = firstrun.interactive(c, A(), ask=ask, say=said.append, out=console)
+        finally:
+            firstrun.Runner.run = real
+        return rc, c, said, console.getvalue()
+
+    (root / "work" / "dlss-choice").unlink(missing_ok=True)
+    import install_record  # noqa: E402
+    install_record._context.clear()
+    (root / "work" / install_record.NAME).unlink(missing_ok=True)
+    rc, c, said, console = interact(["?", str(tmp / "bad"), str(tmp / "disc"), "n", ""])
+    rec = install_record.read(str(root / "work"))
+    check(rec and all(e.get("copy") == "disc-us" and e.get("edition") == "trilogy-us" for e in rec) and
+          [e["event"] for e in rec if e.get("step") == "copy"] == ["start", "done"],
+          f"the install record has the copy's kind and edition from the question, and the copy step: {rec[:3]}")
+    text = "\n".join(said)
+    check(rc == 0, f"--interactive builds after one question and Install: {said[-3:]}")
+    check(sum(q.startswith("Your game") for q in asked) == 3 and oneq.help_text() in text
+          and "That is a picture, not a game." in text,
+          f"? shows what to pick, a copy that is no game says why, then the question again: {asked}")
+    check("Found: Killzone HD (USA, from the Killzone Trilogy disc), in a copy of the disc." in text and (firstrun.BUILD_TOOLS in text) == bool(firstrun.cmd_venv(c)) and "Time: about" in text and "Space:" in text,
+          f"the confirmation names the edition, the downloads, the space and the time: {text}")
+    check(asked.index(next(q for q in asked if q.startswith("Install now"))) == len(asked) - 1
+          and any(firstrun.DLSS_LICENSE_URL in s for s in said) and c.dlss == "decline"
+          and firstrun.read_dlss(c.work) == "decline",
+          f"DLSS is asked once, before the confirmation; Install is the last question: {asked}")
+    check(prepared == [str(tmp / "disc")] and firstrun.read_paths(c.work).get("eboot") == str(game / "EBOOT.elf"),
+          f"Install makes the copy ready with intake.prepare and saves its paths: {prepared}")
+    check("Getting your game ready" in console and "100.0%" in console and "PROGRESS " not in console
+          and console.count("\n") <= 2, f"one bar, from the copy to the end of the build: {console!r}")
+
+    install_record._context.clear()
+    (root / "work" / install_record.NAME).unlink(missing_ok=True)
+    rc, c, said, _ = interact([str(tmp / "broken"), "", "q"])
+    rec = install_record.read(str(root / "work"))
+    check(rc == 130 and [(e["event"], e.get("step")) for e in rec] ==
+          [("start", "copy"), ("fail", "copy"), ("end", "copy"), ("end", "question")] and rec[-1].get("exit") == 130,
+          f"a copy that cannot be made ready, then Quit at the question, are in the record: {rec}")
+    prepared.clear()
+    rc, c, said, _ = interact([str(tmp / "disc"), "", "q"], fail_first="check")
+    check(rc == 130 and any("did not pass the check" in s for s in said)
+          and sum(q.startswith("Your game") for q in asked) == 2,
+          f"a copy the check refuses asks the question again; q quits: rc {rc}, {asked}")
     calls = root / "work/calls"
     calls.unlink(missing_ok=True)
-    rc = firstrun.interactive(ctx(root, game), A(), ask=ask, say=said.append, out=io.StringIO())
-    os.environ.pop("FAIL_STEP", None)
-    firstrun.rpcs3_import = real_import
+    rc, c, said, _ = interact([str(tmp / "disc"), ""], fail_first="cpu")
     checks_run = calls.read_text().split().count("check") if calls.exists() else 0
-    check(rc == 1 and checks_run == 1 and any("CPU: this build of Project Vekta needs" in s for s in said),
-          f"a failed CPU line ends the first run after one check, saying why: rc {rc}, {checks_run} check(s), {said[-1:]}")
-    check(not any(q.startswith(("Enter to choose", "Your choice")) for q in asked),
-          f"and asks neither for the files again nor about RPCS3: {asked}")
+    check(rc == 1 and checks_run == 1 and any("CPU: this build of Project Vekta needs" in s for s in said)
+          and sum(q.startswith("Your game") for q in asked) == 1,
+          f"a failed CPU line ends the first run after one check, saying why: rc {rc}, {checks_run}, {asked}")
+    oneq.intake, oneq.precheck = real_intake, real_pre
+    oneq.nvidia_present = real_nvidia
+    firstrun.fetch_license = real_license
+    os.environ.pop("FAIL_STEP", None)
 
 # the applications-menu entry: written under $XDG_DATA_HOME, quoted for the Exec rules, removed again (Linux only)
 if os.name != "nt":
@@ -688,6 +758,94 @@ with tempfile.TemporaryDirectory() as t:
     [st for st in firstrun.STEPS if st.name == "data"][0].after(c)
     check(c.part("files") != f0 and firstrun.Ctx(root=str(ROOT), paths=dict(c.paths), work=c.work).part("game") == g0,
           "after the data step the files' hash is taken again, and the lift's stays the same")
+
+# The PC check before --copy, --disc and --rpcs3 (it ran only in the question's confirmation: the launchers' --prepare,
+# the setup and RecompLauncher never ran it): a failed item ends the run with its fix as the REASON (step=precheck),
+# a warning goes to the log, and GitHub is asked only when this run downloads the official RPCS3
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    root = tmp / "port"
+    (root / "work").mkdir(parents=True)
+    (root / "VERSION").write_text("0.9.0\n")
+    seen, prepared = [], []
+
+    class Pre:
+        items = []
+
+        @staticmethod
+        def check(root_, work, game=None, need_bytes=None, online=False):
+            seen.append({"game": game, "need": need_bytes, "online": online})
+            return list(Pre.items)
+
+    class In:
+        need_rpcs3 = 1
+
+        @staticmethod
+        def identify(path, rap=None, work=None):
+            return {"kind": "iso", "result": "ok", "path": path, "need_bytes": 4 << 30, "need_rpcs3": In.need_rpcs3,
+                    "message": "An image."}
+
+        @staticmethod
+        def prepare(work, ident, exe=None, log=None, step=None):
+            prepared.append(ident["path"])
+            return {"status": "problems", "problems": [{"text": "stand-in stops here"}]}
+
+    class Rd:
+        have = None
+
+        @staticmethod
+        def installed_exe(work):
+            return Rd.have
+
+    real = (firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc)
+    firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc = (lambda: Pre), (lambda: In), (lambda: Rd)
+    so, se = sys.stdout, sys.stderr
+
+    def main(*args):
+        st = tmp / "status.txt"
+        st.unlink(missing_ok=True)
+        sys.stdout, sys.stderr = io.StringIO(), io.StringIO()
+        try:
+            rc = firstrun.main(["--root", str(root), "--status-file", str(st), *args])
+        finally:
+            sys.stdout, sys.stderr = so, se
+        logs = sorted((root / "work" / "logs").glob("firstrun-*.log"))
+        return rc, st.read_text(), logs[-1].read_text() if logs else ""
+    try:
+        Pre.items = [{"item": "space", "status": "fail", "detail": "C: 2.0 GB free",
+                      "fix": "Free at least 5.0 GB on C:, then start again."},
+                     {"item": "vulkan", "status": "warn", "detail": "no loader", "fix": "Install a driver."}]
+        rc, status, log = main("--copy", str(tmp / "kz.iso"))
+        check(rc == 1 and "RESULT ok=0 step=precheck" in status and
+              "REASON Free at least 5.0 GB on C:, then start again." in status and not prepared,
+              f"--copy: a failed PC check stops before the copy, its fix is the REASON: {status!r}")
+        check("precheck: vulkan" in log and "Install a driver." in log and "REASON Install a driver." not in status,
+              "a warning goes to the log only")
+        check(seen[-1] == {"game": str(tmp / "kz.iso"), "need": 4 << 30, "online": True},
+              f"the check gets intake's bytes and the copy, and GitHub only for the RPCS3 download: {seen[-1]}")
+        Rd.have = ["rpcs3"]
+        main("--disc", str(tmp / "disc"))
+        check(seen[-1]["online"] is False, "RPCS3 already in work/: no GitHub request")
+        Rd.have, In.need_rpcs3 = None, 0
+        main("--rpcs3", str(tmp / "rpcs3"))
+        check(seen[-1]["online"] is False, "the player's own RPCS3: no download, no GitHub request")
+        Pre.items = [{"item": "cpu", "status": "fail", "detail": "x86-64-v2", "fix": "This processor is too old."}]
+        rc, status, _ = main("--copy", str(tmp / "kz.iso"))
+        import launch  # noqa: E402
+        reasons = [ln[7:] for ln in status.splitlines() if ln.startswith("REASON ")]
+        check(launch.classify("precheck", reasons, rc) == launch.EXIT_CPU,
+              f"a CPU the build cannot use is the launcher's CPU exit code: {reasons}")
+        Pre.items = [{"item": "space", "status": "fail", "detail": "", "fix": "Free at least 1.0 GB on C:."}]
+        (root / "work" / "paths.env").write_text("")
+        rc, status, log = main("--copy", str(tmp / "kz.iso"))
+        check("step=precheck" not in status and prepared and "precheck: space" in log,
+              f"a run that resumes is not stopped for space (its files are in work/ already): {status!r}")
+        import install_record  # noqa: E402
+        rec = install_record.read(str(root / "work"))
+        check(rec and rec[-1].get("copy") == "iso" and rec[-1].get("step") == "copy",
+              f"--copy records intake's kind of copy (it recorded \"copy\"): {rec[-1:]}")
+    finally:
+        firstrun.precheck, firstrun.intake, firstrun.rpcs3_disc = real
 
 print("test_firstrun:", "FAIL" if fails else "ok")
 sys.exit(1 if fails else 0)

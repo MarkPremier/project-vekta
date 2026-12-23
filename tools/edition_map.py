@@ -120,10 +120,17 @@ EDITIONS = {
 
 def sfo_fields(path):
     """The text fields of a PARAM.SFO ({key: value}), or {} when the file is missing or not an SFO."""
-    out = {}
     try:
         with open(path, "rb") as f:
-            b = f.read(1 << 16)
+            return sfo_fields_bytes(f.read(1 << 16))
+    except OSError:
+        return {}
+
+
+def sfo_fields_bytes(b):
+    """sfo_fields of a PARAM.SFO's bytes (read from a disc image by tools/release/intake.py)."""
+    out = {}
+    try:
         if b[:4] != b"\x00PSF":
             return {}
         keys, data, n = struct.unpack_from("<III", b, 8)
@@ -132,7 +139,7 @@ def sfo_fields(path):
             if fmt in (0x0004, 0x0204):   # utf-8 text (0x0404 is an integer)
                 k = b[keys + ko:b.index(b"\x00", keys + ko)].decode("ascii", "replace")
                 out[k] = b[data + do:data + do + length].split(b"\x00")[0].decode("utf-8", "replace")
-    except (OSError, ValueError, struct.error):
+    except (ValueError, struct.error):
         return {}
     return out
 

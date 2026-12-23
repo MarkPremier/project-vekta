@@ -335,7 +335,10 @@ open({str(side / "game.txt")!r}, "w").write(repr(others) + " " + repr(sorted(k f
                                                     if k in ("KZ_PTRACER", "PS3_TRACE_X", "RSX_DUMP"))))
 key = bytes.fromhex(open({str(side / "key")!r}).read())
 print("[kz] prepare: waiting", flush=True)
-if mode == "hang":
+u = os.path.join(os.environ["PS3_VFS_ROOT"], "PS3_GAME", "USRDIR")
+# as the game: it asks for the key only when it opens the .edat, and it opens data_ps3.psarc first when one is there
+if mode == "hang" or os.path.lexists(os.path.join(u, "data_ps3.psarc")) or \
+        not os.path.isfile(os.path.join(u, "data_ps3.psarc.edat")):
     time.sleep(60)
 rec = {{"ok": b"KZK1" + key, "short": (b"KZK1" + key)[:19], "long": b"KZK1" + key + b"!", "tag": b"KZK2" + key,
        "zero": b"KZK1" + bytes(16), "none": b""}}[mode]
@@ -359,7 +362,7 @@ if tok == open({str(side / "key")!r}).read().upper():
     denv = dict(env, KZ_PSARC=str(prep_psarc), KZ_BIN=str(fake_game), KZ_DATA_TIMEOUT="3", KZ_PTRACER="1",
                 PS3_TRACE_X="1", RSX_DUMP="1")
 
-    def data_run(mode, key=None):
+    def data_run(mode, key=None, vfs=True):
         key = key or os.urandom(16).hex()
         (side / "key").write_text(key)
         if (side / "rpcs3.txt").exists():
@@ -368,7 +371,8 @@ if tok == open({str(side / "key")!r}).read().upper():
         sys.stdout = out = io.StringIO()
         err = None
         try:
-            kzbuild.cmd_vfs(e, None)
+            if vfs:
+                kzbuild.cmd_vfs(e, None)
             kzbuild.cmd_data(e, None)
         except kzbuild.Fail as x:
             err = str(x)
@@ -404,6 +408,17 @@ if tok == open({str(side / "key")!r}).read().upper():
     err, text, ran = data_run("ok")
     check(err is None and not ran and "nothing to prepare" in text, f"with the archive made: nothing to prepare: {text}")
     prep_psarc.unlink()
+    # the archive moved away and the vfs step skipped as done (Windows, 2026-12-22): work/vfs still names the gone
+    # archive, or has nothing; the data step places the .edat again instead of waiting out KZ_DATA_TIMEOUT
+    for stale in ("archive", "nothing"):
+        if stale == "nothing":
+            prep_psarc.unlink(missing_ok=True)
+            if os.path.lexists(u / "data_ps3.psarc"):
+                os.remove(u / "data_ps3.psarc")
+        err, text, ran = data_run("ok", vfs=False)
+        check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes(),
+              f"data step on a vfs with {stale} left: the .edat placed again, the archive made: {err} {text}")
+    prep_psarc.unlink(missing_ok=True)
     # KZ_PSARC outside work (the default, Game/data_ps3.psarc, when nothing names the archive): the step makes
     # work/prep/data_ps3.psarc and saves it in work/paths.env, instead of failing after the build
     (root / "work" / "paths.env").write_text(': "${KZ_GAME:=/g}"\n: "${KZ_PSARC:=/elsewhere/data_ps3.psarc}"\n')
@@ -468,6 +483,44 @@ if tok == open({str(side / "key")!r}).read().upper():
     check(log[0].startswith("cmake -G Ninja -S ") and "-DKZ_MARCH=x86-64-v3" in log[0] and
           f"-DRECOMP_DIR={root / 'work' / 'lift' / 'gen'}" in log[0], f"cmake configures the port: {log[0]}")
     check(log[1] == f"ninja -C {root / 'work' / 'build'} -j 3", f"ninja builds with KZ_JOBS: {log[1]}")
+
+# the pinned Linux build takes no library of the system through pkg-config (an installed libspirv-cross-c-shared ended
+# the link): kzbuild's own options, on a small project that asks pkg-config for one, also after a build that found it
+if os.name != "nt" and shutil.which("cmake") and shutil.which("pkg-config") and shutil.which("make"):
+    class Configured(Exception):
+        pass
+
+    def fake_run(argv, *a, **kw):
+        if argv[0] == "cmake":
+            raise Configured(argv)
+
+    real_run, real_defs = kzbuild.run, kzbuild.lift_defs
+    kzbuild.run, kzbuild.lift_defs = fake_run, lambda e: []
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        try:
+            kzbuild.build_linux_pinned({"KZ_ROOT": str(ROOT), "KZ_WORK": str(t / "work"), "PATH": ""})
+            argv = []
+        except Configured as got:
+            argv = got.args[0]
+        finally:
+            kzbuild.run, kzbuild.lift_defs = real_run, real_defs
+        (t / "src").mkdir()
+        (t / "src" / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.16)\nproject(p NONE)\nfind_package(PkgConfig QUIET)\n"
+            "if(PkgConfig_FOUND)\n  pkg_check_modules(SYS QUIET kz-system-lib)\nendif()\n"
+            'if(PkgConfig_FOUND AND SYS_FOUND)\n  message(STATUS "took ${SYS_LIBRARIES}")\nendif()\n')
+        (t / "kz-system-lib.pc").write_text("Name: x\nDescription: x\nVersion: 1\nLibs: -lkz-system-lib\n")
+        opts = [x for x in argv if x.startswith("-D") and not x.startswith("-DCMAKE_TOOLCHAIN_FILE=")]
+
+        def configure(args):
+            r = subprocess.run(["cmake", "-G", "Unix Makefiles", "-S", str(t / "src"), "-B", str(t / "b"), *args],
+                               capture_output=True, text=True, env=dict(os.environ, PKG_CONFIG_PATH=str(t)))
+            return r.returncode, r.stdout + r.stderr
+        rc, said = configure([])
+        check(rc == 0 and "took kz-system-lib" in said, f"the small project finds the system's library: {said}")
+        rc, said = configure(opts)
+        check(opts and rc == 0 and "took" not in said, f"not with the pinned build's options: {said}")
 
 # the wrappers run kzbuild.py
 for script, cmd in [("lift.sh", "lift"), ("setup-vfs.sh", "vfs"), ("build.sh", "build"),

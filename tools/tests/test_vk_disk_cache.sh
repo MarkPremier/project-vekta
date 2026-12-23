@@ -10,6 +10,9 @@
 # (velocity records were appended again each run), the SPIR-V files no listed pipeline uses removed after 30 days
 # (only in a folder $PS3RECOMP_VK_CACHE names: the default one may be shared), and nothing appended this run when the
 # rewrite fails.
+# Since 2122 (2026-12-23), the folder is made with every missing folder above it: a $PS3RECOMP_VK_CACHE naming a
+# nested folder not yet there was never made (one mkdir), so pipelines.list could not be written and a tester's
+# Windows runs all stayed cold (2026-12-22); a folder that cannot be made is named once in the log.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KZ_ROOT="$ROOT"; . "$ROOT/tools/env.sh"
@@ -29,6 +32,8 @@ else:
     if 'rsx_vk_cache_dir_pick(' not in body or 'getenv("LOCALAPPDATA")' not in body:
         fails.append('vk_cache_dir does not pick the folder with LOCALAPPDATA on Windows')
     if 'VK_LOG("shader cache: %s\\n", dir)' not in body: fails.append('vk_cache_dir does not log its folder')
+    if 'rsx_vk_mkdirs(dir)' not in body or 'could not create the folder %s: %s' not in body:
+        fails.append('vk_cache_dir does not make the whole path, or does not say why it could not')
 m = re.search(r'static (?:void|int) vk_cache_write\(.*?\n\{(.*?)\n\}\n', be, re.S)   # int since 2108
 if not m or 'rsx_vk_replace_file(tmp, path)' not in m.group(1) or 'rename(' in m.group(1):
     fails.append('vk_cache_write still renames (fails on Windows over an existing file)')

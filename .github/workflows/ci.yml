@@ -1,8 +1,9 @@
 # CI without the game (the layout follows Project Helghast and Project Pyrrhus, by undecuple, MIT). The program cannot
 # be built here: the translated code comes from the player's own EBOOT and is never committed. So this checks what can
 # be checked without game data: that every patch applies to the pinned ps3recomp, that the tree holds no game files,
-# personal paths, keys or untranslated text, lint, the host tests (tools/host-tests.txt), and a secret scan of the
-# whole history.
+# personal paths, keys or untranslated text, lint, the host tests (tools/host-tests.txt), a secret scan of the
+# whole history, and (hostile-path-*) everything but the program's final link, built from a stand-in lift in a folder
+# whose name has a space and an accent, in a Linux container and on Windows.
 name: CI
 on:
   push:
@@ -181,6 +182,99 @@ jobs:
             python "$t" || failed="$failed $t"
           done < tools/host-tests-windows.txt
           if [ -n "$failed" ]; then echo "failed:$failed"; exit 1; fi
+
+  hostile-path-linux:
+    # The install's build in a hostile path (a space and an accent: HOSTILE_NAME), in a fresh Linux container, on
+    # every pull request: #84, #130, #193 and #195 broke players' builds on their folder names. With a stand-in lift
+    # (tools/stub_lift.py: the declarations the port uses, no game code) everything but the final link compiles: the
+    # runtime, its libraries and the port's own sources (KZ_NO_LINK=1, tools/hostile-path-build.sh). Two legs: the
+    # system's clang 20 (the port uses #embed, clang 19 or newer) as a Git clone builds, and the pinned Zig, CMake,
+    # Ninja and libraries (KZ_LINUX_TOOLCHAIN=pinned, fetched and checked by SHA-256) as the Linux release folder
+    # builds on a player's PC.
+    name: hostile-path-linux (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: ubuntu:24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [system, pinned]
+    env:
+      HOSTILE_NAME: "Vekta A\u00e7\u00e3o"
+    steps:
+      - name: Git, Python, the compilers and the libraries the port builds with
+        if: matrix.toolchain == 'system'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates python3 cmake ninja-build pkg-config \
+            clang-20 g++ libsdl2-dev libvulkan-dev glslang-dev glslang-tools zlib1g-dev libavcodec-dev \
+            libavformat-dev libavutil-dev libswscale-dev libswresample-dev >/dev/null
+          ln -sf /usr/bin/clang-20 /usr/local/bin/clang
+          ln -sf /usr/bin/clang++-20 /usr/local/bin/clang++
+      - name: Git and Python only (the release folder's build fetches the rest)
+        if: matrix.toolchain == 'pinned'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates python3 >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Build in /opt/<a space and an accent> (every object, no link)
+        env:
+          KZ_JOBS: "4"
+          KZ_LINUX_TOOLCHAIN: ${{ matrix.toolchain == 'pinned' && 'pinned' || '' }}
+        run: bash tools/hostile-path-build.sh "/opt/$HOSTILE_NAME"
+
+  hostile-path-windows:
+    # The same on Windows, with kzbuild's own Windows build (the pinned llvm-mingw and libraries, fetched and checked
+    # by SHA-256), in HOSTILE_NAME on a drive other than the system's: the runner's temporary folder when it is on
+    # another drive, else a drive letter of its own (subst).
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      PYTHON: python
+      HOSTILE_NAME: "Vekta A\u00e7\u00e3o"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: A folder on another drive than the system's
+        id: place
+        run: |
+          base=$(cygpath -m "$RUNNER_TEMP")
+          if [ "${base:0:2}" = "${SYSTEMDRIVE:-C:}" ]; then
+            cmd //c "subst V: $(cygpath -w "$RUNNER_TEMP")"
+            base=V:
+          fi
+          echo "drive ${base:0:2} (system drive ${SYSTEMDRIVE:-C:})"
+          echo "dest=$base/$HOSTILE_NAME" >> "$GITHUB_OUTPUT"
+      # The pinned toolchain and the libraries built from it (work/toolchain-cache, work/win-deps: an hour's fetch and
+      # build otherwise), kept in the Actions cache under the pins and the script that builds the libraries; the
+      # build checks and reuses them (fetch_toolchain.py and build_win_deps.py do nothing when they are done)
+      - name: The pinned toolchain and libraries, when built before
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ${{ steps.place.outputs.dest }}/src/work/toolchain-cache
+            ${{ steps.place.outputs.dest }}/src/work/win-deps
+          key: hostile-path-windows-${{ hashFiles('tools/release/toolchain.json', 'tools/release/build_win_deps.py') }}
+      - name: Build there (every object, no link)
+        env:
+          KZ_JOBS: "4"
+          DEST: ${{ steps.place.outputs.dest }}
+        run: bash tools/hostile-path-build.sh "$DEST"
 
   secrets:
     runs-on: ubuntu-latest

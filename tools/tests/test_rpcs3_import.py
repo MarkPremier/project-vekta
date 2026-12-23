@@ -18,6 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 import fake_game_files  # noqa: E402
 import firstrun  # noqa: E402
+
+# the PC check before the routes reads this PC (its space, memory, CPU): out of these runs (test_firstrun tests it)
+firstrun.precheck = lambda: None
 import rpcs3_import as ri  # noqa: E402
 
 fails = 0
@@ -146,7 +149,7 @@ with tempfile.TemporaryDirectory() as tmp:
     out = __import__("subprocess").run([sys.executable, str(ROOT / "tools" / "check-game-files.py"), "--quick"],
                                        capture_output=True, text=True, env=env).stdout
     check("MISSING  EBOOT.elf (required): " + str(game) + " is the installed game's folder" in out
-          and "Use my RPCS3 install" in out and f"nothing at {game}\n" not in out,
+          and "found by itself" in out and f"nothing at {game}\n" not in out,
           f"check-game-files on the report's paths says the folder is the encrypted game and how to go on: {out}")
 
     # prepare: the copies decrypted in work/prep, settings redirected there, stdin empty, folders untouched
@@ -209,7 +212,10 @@ with tempfile.TemporaryDirectory() as tmp:
     kwork = tmp / "work-key"
     src = tmp / "key-src.edat"
     src.write_bytes(b"NPD\0 key test")
-    d = ri.decrypt([str(exe)], [(str(src), ri.PSARC)], str(kwork / "prep"), key=key)
+    said = []
+    d = ri.decrypt([str(exe)], [(str(src), ri.PSARC)], str(kwork / "prep"), log=said.append, key=key)
+    check("rpcs3: the game's own key opens this file: no licence is needed" in said
+          and not any("licence folder" in x or key in x.upper() for x in said), f"decrypt(key=): the log: {said}")
     check(d["ok"] and (kwork / "prep" / ri.PSARC[1]).is_file(), f"decrypt(key=): RPCS3 read the key and made the file: {d}")
     logtext = (kwork / "prep" / "rpcs3-decrypt.log").read_text()
     check("read <key> and <key>" in logtext, f"RPCS3's output is kept with the key taken out: {logtext!r}")
@@ -300,7 +306,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rc = ri.main(["--resolve", "--rpcs3", str(rp), "--out", str(out)])
     check(rc == 0 and out.read_bytes().startswith(b"\xef\xbb\xbfstatus=ok"), "--resolve --out: BOM, status=ok")
 
-    # firstrun --rpcs3: the paths come from RPCS3 and are saved; the interactive offer skips the questions
+    # firstrun --rpcs3: the paths come from RPCS3 and are saved
     c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(tmp / "work2"))
     said = []
     check(firstrun.use_rpcs3(c, str(rp), said.append) == [] and c.paths["eboot"] == str(tmp / "work2" / "prep" /
@@ -309,33 +315,7 @@ with tempfile.TemporaryDirectory() as tmp:
     saved = firstrun.read_paths(c.work)
     check(saved.get("eboot") == str(tmp / "work2" / "prep" / "EBOOT.elf") and "libsre" not in saved,
           f"use_rpcs3: saved in paths.env: {saved}")
-    c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(tmp / "work3"))
-    answers = iter([""])
-    check(firstrun.offer_rpcs3(c, str(rp), ask=lambda q: next(answers), say=said.append) and
-          c.paths.get("eboot", "").endswith("EBOOT.elf"), "the interactive offer, accepted, fills the paths")
-    c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(tmp / "work4"))
-    check(not firstrun.offer_rpcs3(c, str(rp), ask=lambda q: "n", say=said.append) and "eboot" not in c.paths,
-          "the interactive offer, declined, leaves the paths to the questions")
-    c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(tmp / "work4b"))
-    said = []
-    answers = iter(["3", "1"])
-    check(firstrun.offer_rpcs3(c, str(rp), ask=lambda q: next(answers), say=said.append) and
-          firstrun.SHOW_ME_HOW in said and c.paths.get("eboot", "").endswith("EBOOT.elf"),
-          "Show me how prints the steps and asks again; 1 then uses RPCS3")
-    c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(tmp / "work4c"))
-    said = []
-    answers = iter(["1", ""])
-    check(not firstrun.offer_rpcs3(c, str(tmp / "nowhere"), ask=lambda q: next(answers), say=said.append) and
-          any("cannot be used" in s for s in said) and "eboot" not in c.paths,
-          "no RPCS3: 1 says why and asks again; Enter picks the files")
-    # "4. My RPCS3 is somewhere else": the player types its folder (here the game folder RPCS3 installed), then 1
-    c = firstrun.Ctx(root=str(ROOT), paths={}, work=str(tmp / "work4d"))
-    said = []
-    answers = iter(["4", str(tmp / "nowhere"), "4", f'"{game}"', "1"])
-    check(firstrun.offer_rpcs3(c, str(tmp / "nowhere"), ask=lambda q: next(answers), say=said.append)
-          and sum("cannot be used" in s for s in said) == 2 and any(s.startswith("Found RPCS3 in") for s in said)
-          and c.paths.get("eboot", "").endswith("EBOOT.elf") and c.paths.get("game") == str(game),
-          f"4 asks for RPCS3's folder: a wrong one says why, the right one (even the game folder) is then used: {said}")
+    # the first run's question (--interactive) goes through tools/release/oneq.py and intake.py: test_oneq.py
     err = io.StringIO()
     so, sys.stderr = sys.stderr, err
     try:
@@ -480,7 +460,7 @@ with tempfile.TemporaryDirectory() as tmp:
         r = ri.resolve(str(rp4))
         codes = [p["code"] for p in r["problems"]]
         check(r["status"] != "ok" and codes[:2] == ["no_game", "eu_disc_listed"]
-              and str(listed) in r["problems"][1]["text"] and "From my disc" in r["problems"][1]["text"],
+              and str(listed) in r["problems"][1]["text"] and "Where is your game?" in r["problems"][1]["text"],
               f"the EU disc in games.yml ({listed.name}): named, with the way to take it: {r}")
     (rp4 / "config" / "games.yml").write_text("")
     check([p["code"] for p in ri.resolve(str(rp4))["problems"]][:1] == ["no_game"]

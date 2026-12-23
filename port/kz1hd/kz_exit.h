@@ -12,9 +12,9 @@
 #define KZ_EXIT_USAGE         2   /* Wrong arguments: run with --help to see them. */
 #define KZ_EXIT_NOT_PREPARED  70  /* The game is not built yet: start Project Vekta, or run its prepare step (--prepare), to check your files and build it. */
 #define KZ_EXIT_WRONG_EDITION 71  /* These files are another edition or version of the game: the port needs NPUA80856, NPEA00418 or BCES01743 version 01.00 (docs/GETTING-FILES.md). */
-#define KZ_EXIT_FILE_MISSING  72  /* A file the port needs is missing or still encrypted: give the game folder (--game), or let your RPCS3 make the decrypted copy (--rpcs3). */
-#define KZ_EXIT_NO_RPCS3      73  /* No RPCS3 with the game installed was found in its usual places: give its folder (--rpcs3 DIR), or your files (--game, --eboot). */
-#define KZ_EXIT_BUILD_FAILED  74  /* The build stopped: the reason is at the end of the newest work/logs/firstrun-*.log; after a fix, prepare again (it resumes). */
+#define KZ_EXIT_FILE_MISSING  72  /* Your copy of the game could not be used, or a file is missing: answer "Where is your game?" again with your copy (a folder, a .pkg or an .iso). */
+#define KZ_EXIT_NO_RPCS3      73  /* No RPCS3 with the game was found: answer "Where is your game?" with your copy (a folder, a .pkg or an .iso). */
+#define KZ_EXIT_BUILD_FAILED  74  /* The build stopped: the reason is at the end of the newest work/logs/firstrun-*.log. After a fix, start Project Vekta again: it goes on where it stopped. */
 #define KZ_EXIT_CPU           75  /* This CPU is too old: the build needs x86-64-v3 (AVX2, FMA, BMI2: Intel Haswell or AMD Excavator, 2013 and later). */
 #define KZ_EXIT_EBOOT         76  /* This build was made from another EBOOT.elf than the game folder's: run Verify and rebuild (Windows) or ./project-vekta --prepare (Linux). */
 #define KZ_EXIT_NO_VULKAN     77  /* No Vulkan driver was found: install or update your graphics card's driver. */

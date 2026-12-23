@@ -4,6 +4,9 @@ The port is built from your own copy of the game. This page says which files the
 them, and how they are checked. It does not explain how to decrypt anything: this project ships no decryption tools
 or keys and gives no such instructions. The files below come from your own disc; no PS3 system software is needed.
 
+Most players never need the details here: every way in asks one question, "Where is your game?", answered with a
+folder, a `.pkg` or an `.iso`, and makes these files itself ([INSTALL.md](INSTALL.md)).
+
 ## What you need
 
 | File | What it is | Where the scripts look (`tools/env.sh`) | Required |
@@ -20,8 +23,8 @@ game still asks for `flashMP3.pic`, and the port gives it a stand-in it writes i
 longer read.
 
 **The data archive.** The port opens no encrypted file (since 0.9.0; ps3recomp's EDAT reader is not built, patch
-4023). The installed game's `USRDIR/data_ps3.psarc.edat` goes to your RPCS3 with the `EBOOT.BIN`, by "Use my RPCS3
-install" or the disc route below, and comes back as `work/prep/data_ps3.psarc`, checked against the `data_ps3.psarc`
+4023). The installed game's `USRDIR/data_ps3.psarc.edat` goes to your RPCS3 with the `EBOOT.BIN` (when your answer to "Where is your game?"
+is the game in RPCS3) or to the disc route below, and comes back as `work/prep/data_ps3.psarc`, checked against the `data_ps3.psarc`
 row below (about 3.1 GB more in `work`). The game folder is only read. Neither this repository nor the downloads hold
 a key. An install up to 0.8.2 kept the archive the port had opened in `work/edat-cache`; the first run checks it by
 SHA-256 and moves it to `work/prep/data_ps3.psarc`, so an upgrade decrypts nothing again.
@@ -35,7 +38,7 @@ gives it to your RPCS3 (or the disc route's) on its input, and RPCS3 decrypts a 
 `work/prep/data_ps3.psarc`, checked by SHA-256. The key is written to no file, log or command line. Measured on
 2026-12-11 on Linux with the US disc package and RPCS3 0.0.43-20284: the key came 2 s after the start, the whole step
 took 22 s, the archive matched, and no file in `work` held the key. On Windows the install step runs RPCS3 in a hidden console and
-gives it the key on its input the same way; this is checked only under Wine with a stand-in RPCS3 so far ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
+gives it the key on its input the same way; first checked under Wine with a stand-in RPCS3, then run on a real Windows on 2026-12-23 with the US disc's image and the official RPCS3 ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
 archive is not encrypted) do not need it.
 
 **From your RPCS3.** `tools/install.sh`, the release folders' `Project Vekta.exe` and `./project-vekta` (with no question), `scripts\run.cmd` and
@@ -48,8 +51,8 @@ settings for that run go to `work/prep` too; your game and RPCS3 folders are onl
 **The PlayStation Store copy.** The Store sells the same Killzone HD (NPUA80856, content ID
 `UP9000-NPUA80856_00-GKILLZONE1000001`). Its `EBOOT.BIN` and `data_ps3.psarc.edat` differ from the disc package's,
 but they decrypt to the same `EBOOT.elf` and `data_ps3.psarc` (measured on 2026-11-19). Its `.edat` is bound to the
-buyer's licence (licence type 2 in its header, where the disc package's says 3). With "Use my RPCS3 install", your
-RPCS3, which already has the game's licence (`.rap`) to run it, decrypts a copy of the `.edat` as for the disc's
+buyer's licence (licence type 2 in its header, where the disc package's says 3). When you answer "Where is your game?" with the game in
+your RPCS3 (it is found by itself), your RPCS3, which already has the game's licence (`.rap`) to run it, decrypts a copy of the `.edat` as for the disc's
 package. On the same drive as the game the copy RPCS3 reads is a hard link, so no second 3 GB file is written; on
 another drive it is a real copy for the length of the step.
 
@@ -58,14 +61,14 @@ PlayStation Store's; its archive has English, French, German, Italian, Spanish a
 NPUA80856 built again, its code moved by up to 232 bytes. The build finds the edition in the game folder's `PARAM.SFO`
 and lifts it with the addresses of `re/eu/address_map.tsv` ([dev/editions.md](dev/editions.md)); its saves go to
 `savedata/NPEA00418`. Its files are checked against the second table below. Install it in your RPCS3 with its licence
-and choose "Use my RPCS3 install", as for the US Store copy.
+and point at it (or let it be found), as for the US Store copy.
 
 **The European disc.** Killzone HD BCES-01743 (the European "Classics HD" disc, also in the European Killzone
 Trilogy) holds the game itself, not a package. A copy of the disc's folder (`PS3_DISC.SFB` and `PS3_GAME/`) whose
 files read as the game reads them has the European edition's program and archive, byte for byte: its `EBOOT.BIN`
 decrypts to the `EBOOT.elf` of the second table and its `PS3_GAME/USRDIR/data_ps3.psarc` is that table's
 `data_ps3.psarc` (measured on 2026-11-25). Give the disc copy's folder to the disc route below (`--disc FOLDER`, or
-"From my disc" in the setup): nothing is installed, the official RPCS3 decrypts a copy of
+the disc copy's folder as the answer to "Where is your game?"): nothing is installed, the official RPCS3 decrypts a copy of
 `EBOOT.BIN` into `work/prep`, and the port reads the archive where it is (the folder is only read). A raw image of the
 disc, whose files are still encrypted as they are on the disc, is named and refused. Its `PARAM.SFO` is checked by
 its fields (title `BCES01743`, version and app version 01.00), as a copy of the disc may change other bytes of it.
@@ -76,11 +79,11 @@ game as an installed folder (`PARAM.SFO`, `TROPDIR` and `USRDIR` with no `PS3_GA
 RPCS3 `dev_hdd0/game/BCES01743`). Measured on 2026-12-05 on such a copy of the European disc: its `data_ps3.psarc` and
 trophy set are the disc's, byte for byte, and its `EBOOT.BIN` decrypts to the European `EBOOT.elf` with one word
 changed, the SDK version in the program's process parameters (3.30 where the tested file says 4.10; the last table
-below). The port takes such a copy. "Use my RPCS3 install", the disc route and the first run put that word back in
+below). The port takes such a copy. The RPCS3 route, the disc route and the first run put that word back in
 the copy of `EBOOT.elf` they keep in `work/prep`, and keep it only when its SHA-256 is then the tested file's: the
 build is made from the same `EBOOT.elf` as from any other copy, and a file that differs in any other byte is refused
-as before. Your own files are only read. Give the folder to "From my disc" (`--disc FOLDER`: the game folder itself,
-when there is no `PS3_GAME`), or leave it to "Use my RPCS3 install", which finds `dev_hdd0/game/BCES01743` when your
+as before. Your own files are only read. Point at the folder (`--disc FOLDER`: the game folder itself,
+when there is no `PS3_GAME`), or let the search find it in RPCS3: it finds `dev_hdd0/game/BCES01743` when your
 RPCS3 has neither `NPUA80856` nor `NPEA00418` and reads the folder's own `data_ps3.psarc`. An `EBOOT.elf` of such a
 copy that you give by hand is made into the tested file the same way, in `work/prep/EBOOT.elf`.
 
@@ -92,6 +95,30 @@ official RPCS3, downloaded at a pinned version, install the package into `work/p
 `data_ps3.psarc.edat` into `work/prep` ([INSTALL.md](INSTALL.md); `tools/release/rpcs3_disc.py`). Only the disc's package is taken
 (3,182,645,568 bytes, SHA-256 `94e8db935dca69b5c8b46f21196a923da957fcaf123c895c51cdc6dde4f50179`); the installed files
 are checked against the table below. A copy of the European disc is taken from its folder too (see above).
+
+## Which copy to point at
+
+`tools/release/firstrun.py --copy PATH [--rap FILE]` (and every entry door that asks where your game is) takes the
+copy you have as it is and works out what it is (`tools/release/intake.py identify PATH` says so without doing
+anything). Accepted, each with what happens to it:
+
+| You point at | Recognised by | What the port does |
+|---|---|---|
+| The game installed in your RPCS3 (`dev_hdd0/game/NPUA80856` or `NPEA00418`, or RPCS3's folder) | the title in `PARAM.SFO` | your RPCS3 decrypts copies into `work/prep` ("From your RPCS3", above) |
+| An installed game folder no RPCS3 of yours has (`PARAM.SFO` and `USRDIR`, copied from a PS3) | the title in `PARAM.SFO` | the official RPCS3 (downloaded, pinned) decrypts the copies; a Store copy's archive needs its `.rap` (given with `--rap`, or beside the folder named after the content ID) |
+| The Killzone Trilogy disc copied to your PC (its folder with `PS3_EXTRA`, or `DATA000.PKG`) | the content ID in the package's header | the disc route ("From the disc", below) |
+| The European disc BCES-01743 (its folder with `PS3_GAME`, or kept as an installed folder) | `PARAM.SFO` | the disc route; nothing is installed |
+| A PlayStation Store `.pkg` with its `.rap` | the content ID in the package's header (`UP9000-NPUA80856_00-GKILLZONE1000001` or `EP9000-NPEA00418_00-GKILLZONE1000001`); the `.rap` beside the package named `<content ID>.rap`, or picked when the install asks for it (`--rap` on the command line) | both are linked (or copied) into a staging folder of `work/prep` and the official RPCS3 installs them there (`--installpkg`), then decrypts the copies; the staging folder is removed. The `.rap` is never read: only linked or copied |
+| A decrypted disc image (`.iso`, US Trilogy or European disc) | its own ISO 9660 reader finds `PS3_GAME/PARAM.SFO` and `USRDIR/EBOOT.BIN` | the files the route needs are extracted into `work/prep/iso` (the European disc's game, about 3.5 GB more), without mounting the image or any other program; then the disc route |
+| A disc listed in RPCS3's game list (`games.yml`) | RPCS3's folder | that disc, as above |
+| Decrypted files (`EBOOT.elf` and `data_ps3.psarc`) | their first bytes and size | used as they are; the check below compares them by SHA-256 |
+
+A copy on a removable drive or a mounted disc image is copied into `work/prep/copy` first (a stick pulled out or an
+image unmounted during the build would stop it). A still-encrypted disc image (its `PARAM.SFO` does not start as a
+`PARAM.SFO` does, or its `EBOOT.BIN` does not start with `SCE`) is refused with a sentence saying so; checked on 2026-12-23 with an image
+encrypted again from a decrypted one, not yet with an original encrypted image. The Store package route was run on
+Windows with the European Store package, its `.rap` and the official RPCS3 (2026-12-23); the US Store package is not
+yet tried. Anything else gets one sentence: what was found there, and what to point at instead.
 
 ## Checking them
 

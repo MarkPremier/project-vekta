@@ -28,9 +28,12 @@ with tempfile.TemporaryDirectory() as t:
         os.makedirs(os.path.join(t, d))
     open(os.path.join(t, "port/kz1hd/native_ppu/a.cpp"), "w").write('const char* e = getenv("KZ_TEST_A");\n')
     open(os.path.join(t, "port/kz1hd/build/x/gen.c"), "w").write('getenv("KZ_IN_BUILD");\n')
-    open(os.path.join(t, "port/patches/series"), "w").write("# order\n2999-test.patch\n")
+    open(os.path.join(t, "port/patches/series"), "w").write("# order\n2999-test.patch\n3000-test.patch\n")
     open(os.path.join(t, "port/patches/2999-test.patch"), "w").write(
-        '+++ b/x.c\n+    if (getenv("PS3_TEST_B")) x();\n-    if (getenv("PS3_GONE")) y();\n')
+        '+++ b/x.c\n+    if (getenv("PS3_TEST_B")) x();\n+    if (getenv("PS3_LATER_GONE")) z();\n'
+        '-    if (getenv("PS3_GONE")) y();\n')
+    open(os.path.join(t, "port/patches/3000-test.patch"), "w").write(
+        '--- a/x.c\n-    if (getenv("PS3_LATER_GONE")) z();\n')
     open(os.path.join(t, "AGENTS.md"), "w").write("Run with KZ_TEST_A=1.\n")
     open(os.path.join(t, "docs/dev/testing.md"), "w").write("`PS3_TEST_B=1` does b.\n")
     spec = importlib.util.spec_from_file_location("switches", TOOL)
@@ -43,6 +46,7 @@ with tempfile.TemporaryDirectory() as t:
           "a port switch, its file and the doc naming it:\n" + text)
     check("| `PS3_TEST_B` | patch 2999 | [testing.md](testing.md) |" in text, "a switch a patch adds")
     check("PS3_GONE" not in text, "a getenv a patch removes is not listed")
+    check("PS3_LATER_GONE" not in text, "a switch one patch adds and a later patch removes is not listed")
     check("KZ_IN_BUILD" not in text, "build folders are not scanned")
     check("2 switches: 1 read in" in text and "0 named in no doc" in text, "the counts")
     open(sw.OUT, "w").write(text)

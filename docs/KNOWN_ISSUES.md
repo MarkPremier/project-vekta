@@ -1,20 +1,19 @@
 # Known issues
 
-Last checked 2026-12-11, for 0.8.2. Each item says what happens, where, and what to do about it today. Details for
+Last checked 2026-12-23, for 0.9.0. Each item says what happens, where, and what to do about it today. Details for
 developers are linked.
 
 ## Install
 
-- **On Windows, a new install from the Killzone Trilogy disc's package is not yet tried with the real RPCS3
-  (2026-12-11, not released).** That package's `data_ps3.psarc.edat` (licence type 3) is decrypted by RPCS3 with the
-  key the game passes when it starts. On Linux the first run gets that key from one start of the game and gives it
-  to RPCS3 on its input (measured 2026-12-11). On Windows the first run does the same, with RPCS3 in a hidden console
-  of its own (`tools/release/console_feed.py`). Typing the key into that console did not reach the real RPCS3 on a
-  Windows 11 machine (2026-12-16); the input route is checked only under Wine so far, with a stand-in for `rpcs3.exe`
-  that reads its input the way RPCS3 was seen to. If it fails on your PC, the
-  data step stops with exit code 79; give the decrypted `data_ps3.psarc` yourself. Store copies (with the `.rap`), the
-  European disc and upgrades from 0.8.x are not affected. The Flatpak RPCS3 on Linux has not been tried yet. The port
-  will not ship the key.
+- **A few copies are not yet tried with real files (2026-12-23, not released).** Real installs passed with the US
+  Trilogy disc's image (Windows and Linux), and on Windows with the European Store package and its `.rap`, the
+  European disc and the game installed in RPCS3 (both editions). Not tried: a US Store package, a game folder copied
+  from a PS3, an original encrypted disc image (one made from a decrypted image was refused as it should be) and the
+  Flatpak RPCS3 on Linux. If a Store package fails, install it in your own RPCS3, then start again: it is found by
+  itself. If the data step stops with exit code 79, give the decrypted `data_ps3.psarc` yourself.
+- **The new install was not run on a Steam Deck (2026-12-23).** 0.9.0's install, with its one question, was run on
+  Windows and on desktop Linux. No Steam Deck was at hand for this release, so neither Game Mode nor Desktop Mode was
+  tried there. If it fails on yours, please send the newest `work/logs/firstrun-*.log`.
 
 ## Game
 
@@ -34,12 +33,12 @@ developers are linked.
   (the concrete yard with the Helghast dropships in chapter 9, "Hidden Pasts", identified by the maintainer on
   2026-11-12), the whole first-person weapon could show the same pose two frames running while the world moved, or
   shake; the PS3's motion blur then doubles it. Reported at 144 Hz, and at 60 fps on a slow processor (report 5 in
-  #121 is similar). A probable cause is addressed for the next release, not yet confirmed by looking at the frames:
+  #121 is similar). A probable cause is addressed in 0.9.0, not yet confirmed by looking at the frames:
   the game rewrote the bone matrices while the previous frame's skinning jobs could still be waiting. In a replay of
   the yard on two cores at 60 fps, frames simulated with skinning still pending fell from about 7,500 to 3 to 7 of
   13,745, with the frame rate of 0.8.2; at 144 Hz about 1 % slower, less than the spread between runs (2026-12-11).
-  A wait that reaches its 10 ms bound still lets one through (`KZ_SKIN_SYNC_US` sets the bound). Workarounds before
-  the fix: play at 60 Hz, or set `KZ_JM_SKIP_US=10` (about 15 % slower in Level 7). Details:
+  A wait that reaches its 10 ms bound still lets one through (`KZ_SKIN_SYNC_US` sets the bound). Workarounds on
+  0.8.2 and older: play at 60 Hz, or set `KZ_JM_SKIP_US=10` (about 15 % slower in Level 7). Details:
   [dev/weapon-skin-sync.md](dev/weapon-skin-sync.md).
 - **First-person weapon shaking in the 144 Hz mode (2026-11-12).** In the same yard of chapter 9, "Hidden Pasts",
   looking towards the rock face and the crashed dropship, the first-person weapon shakes strongly while the character
@@ -53,15 +52,15 @@ developers are linked.
   limits; turning in place is smooth ([#121](https://github.com/gustavomorinaga/project-vekta/issues/121), Report 9).
   Not yet checked on the maintainer's machines. The player's own test build that held the job manager longer
   (`KZ_JM_SKIP_US=50`) had no shake but ran at about 29 fps in busy scenes (their numbers). The skinning wait
-  described in the "ghosting" entry above is the planned fix; the player has not tried it yet.
-- **Uneven frames at the 30 fps limit (2026-11-26).** In Level 1 with the frame-rate limit at 30, frames are shown
+  described in the "ghosting" entry above is in 0.9.0; the player has not tried it yet.
+- **Uneven frames at the 30 fps limit up to 0.8.2 (2026-11-26; evened in 0.9.0).** In Level 1 with the frame-rate limit at 30, frames were shown
   17, 33 or 50 ms apart instead of an even 33 (p99 50.0 ms, 1 % low 20 fps, V-Sync off, headless; the same on the
   release branch before and after the 60 fps latency work; again on 2026-11-27, where about a quarter of the
-  2-second stretches had a 50 ms frame). 60 fps is even. Workaround: play at 60. Cause (measured 2026-12-17, Level 1
+  2-second stretches had a 50 ms frame). 60 fps is even. Workaround on those versions: play at 60. Cause (measured 2026-12-17, Level 1
   route, V-Sync off): the game frames on its own clock at exactly 30.000 Hz, while the port showed flips on a 59.94 Hz
   cadence (16683 us a tick), so every ~17 s the frames crossed a tick's edge and a run of them came out 17 and 50 ms
   apart (93.6 % of frames even). The PS3 itself likely beats the same way (inferred: a 59.94 Hz vblank against a
-  30.000 Hz clock). Since then the cadence at the 30 limit is twice the game clock, 60.000 Hz with no drift
+  30.000 Hz clock). From 0.9.0 the cadence at the 30 limit is twice the game clock, 60.000 Hz with no drift
   (`port/kz1hd/flip_lock30.h`; `KZ_FLIP_LOCK30=0` turns it off, and is needed with it for a `KZ_VBLANK_HZ` below 100
   to count at 30): a pacing change of the port's presentation, the game clock is untouched. Checked 2026-12-17 in
   Level 1 (5.5 min of play, V-Sync off; 2.5 min with V-Sync on): 99.6 % of frames even (99.2 % with V-Sync on)
@@ -127,8 +126,9 @@ developers are linked.
   input); not compared against RPCS3 or a PS3. A fix for split screen would be an opt-in enhancement.
 - **The European edition is not yet played through (2026-11-25).** Every level of NPEA00418 and of the European
   disc loads and reaches play on Linux, the German and Italian menus were seen, and on Windows the setup built both
-  and reached the menu (a virtual machine). Not yet checked: play past each level's start, saves loaded back, and
-  its Dutch, French and Spanish ([dev/editions.md](dev/editions.md)).
+  and reached the menu (a virtual machine). A save was loaded back on a real Windows with the European disc on
+  2026-12-23 (the next level stayed unlocked after a restart; 0.9.0's fix for #219). Not yet checked: play past each
+  level's start, and its Dutch, French and Spanish ([dev/editions.md](dev/editions.md)).
 - **Trophies (2026-11-27).** The notice, its sound and the Trophies page were checked on Linux only, not yet on
   Windows, and no trophy has yet been earned live with RecompLauncher itself (its channel was checked with a stand-in
   launcher). Without the game's trophy set (`TROPDIR` in the game folder, [GETTING-FILES.md](GETTING-FILES.md)),
@@ -145,6 +145,12 @@ developers are linked.
   across are 16/9 of those down, `mb_ref.c`) on the anamorphic frame, so on 21:9 it reaches further at the sides and
   on 4:3 less far; on 4:3 that is what the PS3 showed in its own 4:3 mode on a 4:3 TV. Off with `motion_blur = off`.
 - **Surround sound** (5.1, 7.1) was checked channel by channel, not yet heard on a real surround system.
+- **KDE Plasma on Wayland: holding A, S or D opens the accent popup and the key stays held
+  ([#240](https://github.com/gustavomorinaga/project-vekta/issues/240), reported 2026-12-17 on Fedora with Plasma
+  6.7).** The window library starts text input with the window, so Plasma offers accented letters for a held key (W
+  has none, so it works). The fix (the game says it takes no typed text) waits for the reporter's test and is not in
+  0.9.0. Until then: start the game with `SDL_VIDEODRIVER=x11` (the reporter's own workaround), or turn off "When a
+  key is held: show accented and similar characters" in Plasma's keyboard settings (not tried by the maintainer).
 - **A Vulkan validation error after turning DLSS or FSR 3.1 off** (2026-11-09): the next start built the upscaler's
   pipelines ahead from the pipeline list on disk, on a device created without `independentBlend`, which the
   validation layer reports as `VUID-VkPipelineColorBlendStateCreateInfo-pAttachments-00605` (10 errors for a list of
@@ -182,23 +188,41 @@ developers are linked.
 - **A controller that is detected but gives no input** (a OneXPlayer X2 Mini Pro's built-in Xbox-style pad, issue
   #19). Fixed in 0.3.0 (patch 4012), not yet confirmed on that machine; in 0.2.0 set `SDL_JOYSTICK_RAWINPUT=0`
   before starting the game.
+- **Borderless on Windows can be shown as exclusive fullscreen
+  ([#246](https://github.com/gustavomorinaga/project-vekta/issues/246), reported 2026-12-23).** One player (RTX
+  5090) sees the borderless window presented as "Hardware: Legacy Flip", and a Discord stream of the game freezes.
+  The maintainer's PC (RTX 3070 Ti) does not show it (always "Composed: Flip"), so the cause is not proven. Which
+  mode it gets is the graphics driver's choice; a candidate change is with the reporter and is not in 0.9.0.
+- **The freeze in "Vekta Evacuates" with the limit at Unlimited in 0.8.2
+  ([#246](https://github.com/gustavomorinaga/project-vekta/issues/246)) is not proven fixed.** Its reporter played
+  the level three times, and then the whole game, on a test build of 0.9.0's code with no freeze; at 60 and 144 it
+  never froze in 0.8.2. The maintainer never reproduced it (Linux, three 15-minute runs at Unlimited, 2026-12-19),
+  so the cause is inferred: 0.9.0 no longer hands the post-process jobs to the job queue that was stuck
+  (`KZ_POST_QUEUE=1` hands them over as before).
 - **Slower under Wine and Proton:** about 100 fps in Level 7 against about 134 for the Linux build (144 Hz mode,
   2026-10-28). On a real Windows, a 7-minute session held 140 to 144 fps most of the time with drops to 100 to 120.
 - **No MangoHUD row** on the PC page of the Windows exe (MangoHUD is a Linux Vulkan layer; under Proton use it from
   the Linux side).
 - **The shader cache on Windows is new in 0.8.0.** The game keeps its compiled shaders and pipelines in the install's
   `work\vk-cache`, so a second run does not stutter where the first one compiled them; `play.log` names the folder in
-  a `shader cache:` line. The maintainer ran it under Wine only (2026-11-27); players have run it on real Windows
-  since 0.8.0 (#121, #208). 0.8.2 changed when it is saved, after a crash in Intel's driver (#208); that fix is not
+  a `shader cache:` line. The maintainer ran it under Wine only for 0.8.0 (2026-11-27) and on real Windows for 0.9.0
+  (2026-12-23); players have run it on real Windows since 0.8.0 (#121, #208). 0.8.2 changed when it is saved, after a crash in Intel's driver (#208); that fix is not
   yet confirmed by its reporter.
+- **The first run after an update compiles some shaders again.** A new release that changes how shaders are
+  translated (0.9.0 does, with ps3recomp v0.20.0) makes the old cache's vertex shaders unusable, so the first run
+  after the update shows about one 105 ms hitch when a level starts and a 26 ms wait at boot; the pipelines already
+  seen are kept. Measured on Linux with the cache of the release before (2026-12-23). Keeping vertex shaders across
+  such an update is planned for 0.10.0.
 - **Changing Internal Resolution while playing with NVIDIA DLSS was not run** (2026-11-26; no DLSS on the test
   machine): it takes the path checked with AMD FSR 3.1. Choosing DLSS in a game started without it still needs a
   restart, and its choices say so.
 - **The setup program was tried on one real Windows** (the maintainer's, 2026-10-31: the first build took about four
   minutes, then the game held 60 fps; 0.3.0's installed over 0.2.0 there on 2026-11-06 and played; 0.5.0's test
-  setup on 2026-11-16, and the whole campaign played there), not yet on a clean Windows machine.
+  setup on 2026-11-16, and the whole campaign played there; 0.9.0's test setups on 2026-12-23, with the copies named
+  under Install above), not yet on a clean Windows machine.
 - **The port is built on the player's PC**, by the setup program or on the first start (5 to 30 minutes, longer
-  on a hard disk, and about 1.6 GB more on disk): the game is not shipped, so it cannot be prebuilt.
+  on a hard disk, and 6 to 10 GB of free space, by the copy: [requirements.md](requirements.md)): the game is not
+  shipped, so it cannot be prebuilt.
 
 ## Building
 
