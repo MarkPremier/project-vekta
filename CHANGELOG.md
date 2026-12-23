@@ -9,7 +9,7 @@ program and folder that build it. Until a release that calls itself playable
 
 ### Added
 - Windows: the `[perf]` report (`KZ_PERF_EVERY`, route replays) now has the CPU use of each thread and the memory
-  line, as on Linux (docs/dev/measuring.md).
+  line, as on Linux. Making the report no longer holds up the frame being drawn (docs/dev/measuring.md).
 - `tools/perf/presentmon_csv.py`: Windows frame times measured from outside the game with PresentMon (downloaded
   from its own page, not shipped with the port), read by `tools/perf/frametimes.py` (docs/dev/measuring.md).
 - `play.log` now has a `[kz-stall]` line for every frame of 50 ms or more, saying what the game was doing meanwhile:

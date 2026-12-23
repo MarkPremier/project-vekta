@@ -86,10 +86,24 @@ float pct(const std::vector<float>& sorted, double p)
     return sorted[std::min(sorted.size() - 1, (size_t)(p * (sorted.size() - 1) + 0.5))];
 }
 
-void report_locked(const char* tag)
+/* a window's intervals and start, taken under s_lock; the report is made from
+ * them with s_lock released, so a present never waits for the thread table
+ * (a Toolhelp32 walk on Windows, 100 ms and more), the memory or the file */
+struct Window { std::vector<float> iv; Clock::time_point t0; std::vector<Cpu> cpu0; };
+
+Window take_locked()
 {
-    const double secs = std::chrono::duration<double>(Clock::now() - s_t0).count();
-    std::vector<float> t = s_iv;
+    Window w;
+    w.iv.swap(s_iv);
+    w.t0 = s_t0;
+    w.cpu0.swap(s_cpu0);
+    return w;
+}
+
+void report(const char* tag, const Window& w)
+{
+    const double secs = std::chrono::duration<double>(Clock::now() - w.t0).count();
+    std::vector<float> t = w.iv;
     std::sort(t.begin(), t.end());
     if (t.empty()) { fprintf(stderr, "[perf] %s: no presents in %.1f s\n", tag, secs); return; }
     const float med = pct(t, 0.5);
@@ -117,7 +131,7 @@ void report_locked(const char* tag)
     fprintf(stderr, "[perf] %s: histogram ms: %s\n", tag, h.c_str());
 
     /* each thread's CPU over the window; threads born in it count from 0 */
-    const std::string th = kz_perf::thread_cpu_line(s_cpu0, thread_cpu(), secs);
+    const std::string th = kz_perf::thread_cpu_line(w.cpu0, thread_cpu(), secs);
     if (!th.empty()) fprintf(stderr, "[perf] %s: thread CPU: %s\n", tag, th.c_str());
     long rss, hwm, threads, fds;
     mem(&rss, &hwm, &threads, &fds);
@@ -127,19 +141,22 @@ void report_locked(const char* tag)
     if (const char* out = getenv("KZ_PERF_OUT")) {
         if (FILE* f = fopen(out, "a")) {
             fprintf(f, "# %s\n", tag);
-            for (float x : s_iv) fprintf(f, "%.3f\n", x);
+            for (float x : w.iv) fprintf(f, "%.3f\n", x);
             fclose(f);
         }
     }
 }
 
-void begin_locked()
+void begin()
 {
-    s_iv.clear();
-    s_iv.reserve(1u << 16);
+    std::vector<Cpu> cpu0 = thread_cpu();   /* before s_lock: see Window */
+    std::vector<float> iv;
+    iv.reserve(1u << 16);
+    std::lock_guard<std::mutex> g(s_lock);
+    s_iv.swap(iv);
     s_have_last = false;
     s_t0 = Clock::now();
-    s_cpu0 = thread_cpu();
+    s_cpu0.swap(cpu0);
     s_open = true;
 }
 
@@ -243,16 +260,19 @@ extern "C" void kz_perf_present(void)
 
 extern "C" void kz_perf_begin(void)
 {
-    std::lock_guard<std::mutex> g(s_lock);
-    begin_locked();
+    begin();
 }
 
 extern "C" void kz_perf_report(const char* tag)
 {
-    std::lock_guard<std::mutex> g(s_lock);
-    if (!s_open) return;
-    report_locked(tag);
-    s_open = false;
+    Window w;
+    {
+        std::lock_guard<std::mutex> g(s_lock);
+        if (!s_open) return;
+        w = take_locked();
+        s_open = false;
+    }
+    report(tag, w);
 }
 
 /* main.cpp at boot: KZ_PERF_EVERY=<secs>, a window every <secs> seconds */
@@ -264,12 +284,13 @@ extern "C" void kz_perf_init(void)
     if (every <= 0) return;
     std::thread([every] {
         for (unsigned n = 1;; n++) {
-            { std::lock_guard<std::mutex> g(s_lock); begin_locked(); }
+            begin();
             std::this_thread::sleep_for(std::chrono::seconds(every));
             char tag[32];
             snprintf(tag, sizeof tag, "window %u", n);
-            std::lock_guard<std::mutex> g(s_lock);
-            report_locked(tag);
+            Window w;
+            { std::lock_guard<std::mutex> g(s_lock); w = take_locked(); }
+            report(tag, w);
         }
     }).detach();
 }
