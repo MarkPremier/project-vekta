@@ -426,8 +426,6 @@ private:
             if (to != now.end()) { put(d, o.second.pos + 100, to->second); materials++; }
         }
         flash_require(materials == 39, "unexpected flash materials");
-        /* The Helghast grenade pistol shows no flash on the PS2. */
-        point(49867038, WORLD, 28088962, 0);
     }
     enum { FLASH_VS = 46887104, SMOKE_VS = 45156228 };
 };
