@@ -484,6 +484,44 @@ if tok == open({str(side / "key")!r}).read().upper():
           f"-DRECOMP_DIR={root / 'work' / 'lift' / 'gen'}" in log[0], f"cmake configures the port: {log[0]}")
     check(log[1] == f"ninja -C {root / 'work' / 'build'} -j 3", f"ninja builds with KZ_JOBS: {log[1]}")
 
+# the pinned Linux build takes no library of the system through pkg-config (an installed libspirv-cross-c-shared ended
+# the link): kzbuild's own options, on a small project that asks pkg-config for one, also after a build that found it
+if os.name != "nt" and shutil.which("cmake") and shutil.which("pkg-config") and shutil.which("make"):
+    class Configured(Exception):
+        pass
+
+    def fake_run(argv, *a, **kw):
+        if argv[0] == "cmake":
+            raise Configured(argv)
+
+    real_run, real_defs = kzbuild.run, kzbuild.lift_defs
+    kzbuild.run, kzbuild.lift_defs = fake_run, lambda e: []
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        try:
+            kzbuild.build_linux_pinned({"KZ_ROOT": str(ROOT), "KZ_WORK": str(t / "work"), "PATH": ""})
+            argv = []
+        except Configured as got:
+            argv = got.args[0]
+        finally:
+            kzbuild.run, kzbuild.lift_defs = real_run, real_defs
+        (t / "src").mkdir()
+        (t / "src" / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.16)\nproject(p NONE)\nfind_package(PkgConfig QUIET)\n"
+            "if(PkgConfig_FOUND)\n  pkg_check_modules(SYS QUIET kz-system-lib)\nendif()\n"
+            'if(PkgConfig_FOUND AND SYS_FOUND)\n  message(STATUS "took ${SYS_LIBRARIES}")\nendif()\n')
+        (t / "kz-system-lib.pc").write_text("Name: x\nDescription: x\nVersion: 1\nLibs: -lkz-system-lib\n")
+        opts = [x for x in argv if x.startswith("-D") and not x.startswith("-DCMAKE_TOOLCHAIN_FILE=")]
+
+        def configure(args):
+            r = subprocess.run(["cmake", "-G", "Unix Makefiles", "-S", str(t / "src"), "-B", str(t / "b"), *args],
+                               capture_output=True, text=True, env=dict(os.environ, PKG_CONFIG_PATH=str(t)))
+            return r.returncode, r.stdout + r.stderr
+        rc, said = configure([])
+        check(rc == 0 and "took kz-system-lib" in said, f"the small project finds the system's library: {said}")
+        rc, said = configure(opts)
+        check(opts and rc == 0 and "took" not in said, f"not with the pinned build's options: {said}")
+
 # the wrappers run kzbuild.py
 for script, cmd in [("lift.sh", "lift"), ("setup-vfs.sh", "vfs"), ("build.sh", "build"),
                     ("ps3recomp-patched.sh", "patch"), ("build-win.sh", "build --win")]:

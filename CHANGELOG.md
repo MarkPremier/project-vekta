@@ -90,6 +90,8 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- Linux release folder: the build no longer stops at its last step ("unable to find dynamic system library
+  'spirv-cross-c-shared'") on a PC that has the SPIRV-Cross development package installed.
 - Preparing again after the decrypted data archive was moved or deleted no longer waits five minutes and stops
   with "the game did not pass the key of its data archive" (exit 79). The game folder the port runs from still
   named the old archive, so the game never asked for the key; the data step now places the encrypted

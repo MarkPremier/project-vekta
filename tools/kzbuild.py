@@ -820,7 +820,10 @@ def build_linux_pinned(e):
          "-DPS3RECOMP_RSX_VULKAN=ON", f"-DPS3RECOMP_VULKAN_INCLUDE_DIR={j(deps, 'include')}",
          f"-DKZ_FFMPEG_INCLUDE_DIR={j(deps, 'include')}", f"-DPython3_EXECUTABLE={sys.executable}",
          # the link-only SDL2 in linux-deps must never be found at run time: no build RPATH
-         "-DCMAKE_SKIP_BUILD_RPATH=ON", *dlss_defs(e), *lift_defs(e)], e, "null")
+         "-DCMAKE_SKIP_BUILD_RPATH=ON",
+         # pkg-config answers with the system's libraries, past the toolchain file's rule that only linux-deps is
+         # searched: ps3recomp's Metal shader part took an installed libspirv-cross-c-shared, which Zig cannot link
+         "-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON", *dlss_defs(e), *lift_defs(e)], e, "null")
     ninja(e, b)
     place_dlss(e, b)
     lib = j(b, "lib")
