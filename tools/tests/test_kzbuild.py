@@ -335,7 +335,10 @@ open({str(side / "game.txt")!r}, "w").write(repr(others) + " " + repr(sorted(k f
                                                     if k in ("KZ_PTRACER", "PS3_TRACE_X", "RSX_DUMP"))))
 key = bytes.fromhex(open({str(side / "key")!r}).read())
 print("[kz] prepare: waiting", flush=True)
-if mode == "hang":
+u = os.path.join(os.environ["PS3_VFS_ROOT"], "PS3_GAME", "USRDIR")
+# as the game: it asks for the key only when it opens the .edat, and it opens data_ps3.psarc first when one is there
+if mode == "hang" or os.path.lexists(os.path.join(u, "data_ps3.psarc")) or \
+        not os.path.isfile(os.path.join(u, "data_ps3.psarc.edat")):
     time.sleep(60)
 rec = {{"ok": b"KZK1" + key, "short": (b"KZK1" + key)[:19], "long": b"KZK1" + key + b"!", "tag": b"KZK2" + key,
        "zero": b"KZK1" + bytes(16), "none": b""}}[mode]
@@ -359,7 +362,7 @@ if tok == open({str(side / "key")!r}).read().upper():
     denv = dict(env, KZ_PSARC=str(prep_psarc), KZ_BIN=str(fake_game), KZ_DATA_TIMEOUT="3", KZ_PTRACER="1",
                 PS3_TRACE_X="1", RSX_DUMP="1")
 
-    def data_run(mode, key=None):
+    def data_run(mode, key=None, vfs=True):
         key = key or os.urandom(16).hex()
         (side / "key").write_text(key)
         if (side / "rpcs3.txt").exists():
@@ -368,7 +371,8 @@ if tok == open({str(side / "key")!r}).read().upper():
         sys.stdout = out = io.StringIO()
         err = None
         try:
-            kzbuild.cmd_vfs(e, None)
+            if vfs:
+                kzbuild.cmd_vfs(e, None)
             kzbuild.cmd_data(e, None)
         except kzbuild.Fail as x:
             err = str(x)
@@ -404,6 +408,17 @@ if tok == open({str(side / "key")!r}).read().upper():
     err, text, ran = data_run("ok")
     check(err is None and not ran and "nothing to prepare" in text, f"with the archive made: nothing to prepare: {text}")
     prep_psarc.unlink()
+    # the archive moved away and the vfs step skipped as done (Windows, 2026-12-22): work/vfs still names the gone
+    # archive, or has nothing; the data step places the .edat again instead of waiting out KZ_DATA_TIMEOUT
+    for stale in ("archive", "nothing"):
+        if stale == "nothing":
+            prep_psarc.unlink(missing_ok=True)
+            if os.path.lexists(u / "data_ps3.psarc"):
+                os.remove(u / "data_ps3.psarc")
+        err, text, ran = data_run("ok", vfs=False)
+        check(err is None and ran and prep_psarc.read_bytes() == plain.read_bytes(),
+              f"data step on a vfs with {stale} left: the .edat placed again, the archive made: {err} {text}")
+    prep_psarc.unlink(missing_ok=True)
     # KZ_PSARC outside work (the default, Game/data_ps3.psarc, when nothing names the archive): the step makes
     # work/prep/data_ps3.psarc and saves it in work/paths.env, instead of failing after the build
     (root / "work" / "paths.env").write_text(': "${KZ_GAME:=/g}"\n: "${KZ_PSARC:=/elsewhere/data_ps3.psarc}"\n')

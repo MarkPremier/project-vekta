@@ -115,7 +115,8 @@ python3 tools/kzbuild.py data   # only for the disc package's .edat: the data ar
   as `KZ_PSARC` when that is inside `work/`, else as `work/prep/data_ps3.psarc`, saved in `work/paths.env`, once its
   SHA-256 matches, and takes the movies out. Its RPCS3 is the disc route's pinned one, else the one "Use my RPCS3
   install" used, else the one in the RPCS3 folder the game is in, else `rpcs3` on `PATH`, an AppImage or the Flatpak
-  (the Flatpak not tried yet). `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is
+  (the Flatpak not tried yet). When `work/vfs` still names an archive that is gone, or has no `.edat`, the step places
+  the `.edat` there again first. `KZ_DATA_TIMEOUT` (default 300 s) is how long it waits for the key; the game's log is
   `work/prepare-data.log`. On Windows this is checked under Wine with a stand-in RPCS3 only
   (`tools/wine-host-tests.sh`). The first run (`tools/install.sh`) does all this by itself.
 - `tools/lift.sh` and `tools/build.sh` run as many jobs as the free memory and the physical cores allow (1.5 GiB

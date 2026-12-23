@@ -277,7 +277,7 @@
 <li><span class="kind">Changed</span>ps3recomp moved from v0.19.0 to v0.20.0 (master <code>e85647a3</code>, with the two upstream merges after the tag): its lwmutex, event queue, GCM, file system and controller fixes. A Nintendo-layout controller now has its buttons mapped by position (<code>SDL_GAMECONTROLLER_USE_BUTTON_LABELS=1</code> keeps the labels). The patch series was re-applied: 3037 dropped (now upstream), 0009 new; the Vulkan backend stays the port&#x27;s (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/ps3recomp-v020-migration.md">docs/dev/ps3recomp-v020-migration.md</a>).</li>
 <li><span class="kind">Changed</span>A texture the game uses for the first time no longer makes the GPU finish its work twice before going on (patch 2118). In Battlefields with bots the first frame after a match restart now spends 3 to 10 ms on its new textures instead of 15 to 51 ms (two runs each way). <code>PS3RECOMP_VK_TEX_SYNC=1</code> restores the old behaviour (<a href="https://github.com/gustavomorinaga/project-vekta/blob/main/docs/dev/measuring.md">docs/dev/measuring.md</a>).</li>
 </ul>
-<p class="small">And 16 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p class="small">And 17 more items in <a href="https://github.com/gustavomorinaga/project-vekta/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 </article>
 <article class="rel">
 <h3>0.8.2</h3>

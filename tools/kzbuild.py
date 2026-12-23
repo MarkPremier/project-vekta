@@ -673,6 +673,11 @@ def cmd_data(e, a):
     import rpcs3_import   # noqa: E402
     if not exe:
         raise Fail(rpcs3_import.HELP["no_exe"])
+    u = os.path.join(e["KZ_VFS"], "PS3_GAME", "USRDIR")
+    # A vfs step skipped as done can leave an archive that is gone, or no .edat: the game would then never ask for
+    # the key and the step would wait out KZ_DATA_TIMEOUT (seen on Windows, 2026-12-22). Place the .edat again.
+    if os.path.lexists(os.path.join(u, "data_ps3.psarc")) or not os.path.isfile(os.path.join(u, EDAT_NAME)):
+        cmd_vfs(e, a)
     import signal
     # The stop button and firstrun's --timeout send SIGTERM to this process only: SystemExit lets klic_from_game and
     # rpcs3_import._run_one stop the game and RPCS3, which run in sessions of their own.
