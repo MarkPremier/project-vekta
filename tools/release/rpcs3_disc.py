@@ -94,25 +94,26 @@ RESULT_LINE = re.compile(r"Successfully installed|Cannot install|Failed to insta
 HELP = {
     "no_pkg": "No Killzone HD package was found there. Pick the disc's folder (the one with PS3_EXTRA in it) or the "
               "package itself (PS3_EXTRA/.../DATA000.PKG).",
-    "iso": "A disc image (.iso) is not opened here. Open it with your system (double-click on Windows, or mount it "
-           "on Linux) and pick the folder it shows.",
+    "iso": "A disc image (.iso) is not opened here: answer \"Where is your game?\" with the .iso itself, which is "
+           "read without mounting it.",
     "not_pkg": "That file is not a PS3 package of Killzone HD (NPUA80856).",
-    "eu_pkg": "That is the European Killzone HD package (NPEA00418). This route installs only the US Killzone Trilogy "
-              "disc's package so far: install yours in your own RPCS3 (a PlayStation Store copy with its licence) "
-              "and choose \"Use my RPCS3 install\".",
+    "eu_pkg": "That is the European Killzone HD package (NPEA00418). It needs its licence file (.rap). Put the .rap in "
+              "the same folder as the .pkg, named EP9000-NPEA00418_00-GKILLZONE1000001.rap, then answer \"Where is "
+              "your game?\" again. Or install it in your RPCS3, then start again: it is found by itself.",
     "eu_disc_raw": "The files of this European disc copy are still encrypted as they are on the disc (its EBOOT.BIN or "
                    "data_ps3.psarc does not start as the game reads it). The port needs a copy of the disc's files "
                    "as the game reads them: docs/GETTING-FILES.md.",
     "eu_disc_files": "This European disc copy is not the one the port was made from: PS3_GAME/USRDIR/EBOOT.BIN or "
                      "data_ps3.psarc is missing or its size differs. Copy the disc again.",
-    "psn_pkg": "That is the PlayStation Store package of Killzone HD: it needs your licence, which only your own "
-               "RPCS3 has. Install it in RPCS3 and choose \"Use my RPCS3 install\".",
+    "psn_pkg": "That is the PlayStation Store package of Killzone HD. It needs its licence file (.rap). Put the .rap in "
+               "the same folder as the .pkg, named UP9000-NPUA80856_00-GKILLZONE1000001.rap, then answer \"Where is "
+               "your game?\" again.",
     "bad_pkg": "The package is not the Killzone Trilogy disc's (its size or SHA-256 differs): the disc copy may be "
                "damaged. Copy it from the disc again.",
     "no_space": "Not enough free space in the install folder: about 7 GB more is needed for the game installed from "
                 "the disc.",
     "download": "The official RPCS3 could not be downloaded from RPCS3's GitHub releases. Check the connection and "
-                "try again, or install the game in your own RPCS3 and choose \"Use my RPCS3 install\".",
+                "try again, or install the game in your own RPCS3, then start again: it is found by itself.",
     "bad_download": "The RPCS3 download is not the pinned file (its size or SHA-256 differs); it was deleted. Try "
                     "again later.",
     "unpack": "The RPCS3 download could not be unpacked, neither by Windows nor by 7-Zip (the log names each try). "
@@ -140,18 +141,11 @@ def sha256(path):
 
 # ---------------------------------------------------------------------------------------------- the package
 def is_disc(path):
-    """The Killzone Trilogy disc rather than an installed game or RPCS3 folder: a package file (DATA000.PKG), or a
-    folder with the disc's PS3_GAME, PS3_EXTRA or PS3_DISC.SFB (the European disc's copy too), PS3_EXTRA itself or a
-    folder holding a .pkg (as find_pkg looks in it). Read by launch.py's
-    game box and firstrun.py's questions, which send it this way (prepare)."""
-    if os.path.isfile(path):
-        return path.lower().endswith(".pkg")
-    names = os.listdir(path) if os.path.isdir(path) else []
-    # PS3_EXTRA itself, or the folder of its package (no .rap: a Store copy's folder goes to the installed game's way)
-    if os.path.basename(os.path.normpath(path)).upper() == "PS3_EXTRA" or (
-            any(n.lower().endswith(".pkg") for n in names) and not any(n.lower().endswith(".rap") for n in names)):
-        return True
-    return any(os.path.exists(os.path.join(path, n)) for n in ("PS3_GAME", "PS3_EXTRA", "PS3_DISC.SFB"))
+    """The Killzone Trilogy disc or its package (DATA000.PKG), or the European disc's copy, rather than an installed
+    game, a Store package with its licence or an RPCS3 folder: intake.is_disc, the one rule every entry door uses
+    (launch.py's game box and firstrun.py's questions send it this way, prepare)."""
+    import intake   # here: intake imports this module
+    return intake.is_disc(path)
 
 
 def pkg_content_id(path):

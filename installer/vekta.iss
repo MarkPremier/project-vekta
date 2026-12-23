@@ -8,22 +8,24 @@
 ; The payload is tools/release/assemble_payload.py --launcher ...'s folder: the port's sources, the patched ps3recomp
 ; and the pinned Windows toolchain, nothing of the game. What setup does: a per-user install (no admin) into
 ; %LOCALAPPDATA%\Programs\ProjectVekta by default (a folder without spaces: the compiler and CMake take any, but a
-; short plain path keeps the tools' command lines readable). It asks where your own files are (docs/GETTING-FILES.md):
-; the installed game folder (NPUA80856), the decrypted EBOOT.elf and (optionally) data_ps3.psarc; it checks their kind and size before copying anything, keeps the answers in work\paths.env
-; (firstrun.py --save-paths) and, with "Build now" (the default), builds the port in the wizard (5 to 30 minutes;
-; the full SHA-256 check is the build's first step). Start-menu entries (the game, "Verify and rebuild", "Open saves
+; short plain path keeps the tools' command lines readable). One page asks the one question, "Where is your game?",
+; answered with a folder, a .pkg or an .iso (tools/release/oneq.py with the bundled Python from a temporary folder,
+; before anything is installed: tools/release/intake.py looks for a copy where the port already looks and says what the
+; answer is; tools/release/precheck.py checks the PC). The same page shows what was found, what is downloaded, the
+; space and the time, and has Install; "I don't know what to pick" and "Advanced..." (an RPCS3 in another place, or
+; decrypted files) are links on it. With "Build now" (the default) the port is built in the wizard (firstrun.py --copy,
+; 5 to 30 minutes), with one bar. Start-menu entries (the game, "Verify and rebuild", "Open saves
 ; folder", "Make a support package", the project page, the uninstaller) and an optional desktop shortcut, all on
 ; the launcher "Project Vekta.exe", which builds on its first start when the build did not run here. It downloads
-; nothing, except the official RPCS3 when the player installs the game from the disc ("From my Killzone Trilogy disc":
-; firstrun.py --disc, tools/release/rpcs3_disc.py) and NVIDIA DLSS when the player ticks its box (unticked by default): the box accepts NVIDIA's DLSS SDK
+; nothing, except the official RPCS3 when the copy needs it (the page says so before Install; tools/release/
+; rpcs3_disc.py's pinned build) and NVIDIA DLSS when the player ticks its box (unticked by default): the box accepts NVIDIA's DLSS SDK
 ; licence, and the build then fetches the SDK's files from NVIDIA's repository on this machine (firstrun.py --dlss
 ; accept; nvngx_dlss.dll goes beside KZ1HD.exe). The answer is kept in work\dlss-choice and offered again on an
 ; upgrade; running setup again (or scripts\run.cmd --dlss accept|decline) changes it.
-; Silent install: setup /VERYSILENT /SUPPRESSMSGBOXES [/DIR=<folder>] [/GAME=<dir> /EBOOT=<file> /PSARC=<file>]
-; [/DISC=<the copied disc's folder>] [/DLSS=accept] [/MERGETASKS="!buildnow"] /LOG=<file>. The pages are skipped; with the game and
-; its files given it saves them and builds (the log says how it went), without them it builds nothing and the first start
-; asks. /RPCS3=<dir> (or the folder picked with "Find RPCS3..." last time) is where the "Your game" page looks for
-; RPCS3 first. The saves and settings go to %APPDATA%\Project Vekta, or with the "portable" task (/MERGETASKS="portable")
+; Silent install: setup /VERYSILENT /SUPPRESSMSGBOXES [/DIR=<folder>] [/COPY=<your game: folder, .pkg or .iso>
+; [/RAP=<file>]] [/GAME=<dir> /EBOOT=<file> /PSARC=<file>] [/DLSS=accept] [/MERGETASKS="!buildnow"] /LOG=<file>
+; (0.8.x's /DISC= and /RPCS3=<RPCS3 folder> are taken as /COPY=). The pages are skipped; with a game given it builds (the log says how it went),
+; without one it builds nothing and the first start asks. The saves and settings go to %APPDATA%\Project Vekta, or with the "portable" task (/MERGETASKS="portable")
 ; to the install folder's work\vfs; vekta-install.ini [install] portable tells launch.py which. The uninstaller removes
 ; what the build made (the lift, the build, the logs, the copies of your game files in the game folder) and keeps your
 ; saves and settings in both places.
@@ -80,7 +82,15 @@ DefaultDirName={localappdata}\Programs\ProjectVekta
 DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+; The "Your game" page is the last one, with Install on it: what was found is shown there, so no Ready page after it
+; (without "Build now" that page is skipped, and Inno names the button of the page before it Install)
+DisableReadyPage=yes
 PrivilegesRequired=lowest
+; Inno Setup 6.7 turns on Windows' RedirectionGuard for its own process, and with PrivilegesRequired=lowest the programs
+; it starts inherit it (Inno Setup's revision history, corrected only in a later version). The build runs from here:
+; under the guard it cannot open the game folder's links (work\vfs), nor a game folder the player moved with a junction.
+; The guard protects an installer with administrator rights from links made by other users; this one asks for none.
+RedirectionGuard=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -114,7 +124,7 @@ ExtraDiskSpaceRequired=5800000000
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"
 Name: "buildnow"; Description: "&Build now, in this wizard (5 to 30 minutes; else the first start builds)"
-Name: "portable"; Description: "&Portable: saves and settings in the install folder (else in %APPDATA%)"; Flags: unchecked
+Name: "portable"; Description: "&Portable: this install keeps its own saves and settings (else every install on this PC shares them)"; Flags: unchecked
 
 [INI]
 ; launch.py reads it (install_settings): where the game runs from, so where its saves and settings go.
@@ -146,14 +156,33 @@ Type: files; Name: "{group}\Build again (your files, the lift, the compile).lnk"
 ; The launcher answers the CPU question before the first page (InitializeSetup: --cpu-check); first, so that unpacking
 ; it reads nothing before it.
 Source: "{#Payload}\{#LauncherExe}"; DestDir: "{tmp}"; Flags: dontcopy
-; The "Your game" page asks tools/release/rpcs3_import.py what the player's RPCS3 has, before anything is installed:
-; the bundled Python and the two modules go to a temporary folder (after Project Pyrrhus's kz2.iss, MIT). They come
-; first, and the payload starts a new solid block (solidbreak): with solid compression, unpacking a file means
-; decompressing everything before it, and as the last entries they made the page freeze while ~750 MB was read.
-Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
-; rpcs3_import.py imports edition_map (which edition a PARAM.SFO is)
-Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp"; Flags: dontcopy
+; The "Your game" page runs tools/release/oneq.py (the one question's helper: intake.py says what the copy is,
+; precheck.py checks the PC) before anything is installed: the bundled Python and the modules they import go to a
+; temporary folder (after Project Pyrrhus's kz2.iss, MIT), in the payload's own layout (tools\, tools\release\,
+; port\kz1hd\kz_exit.h, which launch.py reads), so that precheck.py finds launch.py, kzbuild.py and
+; check-game-files.py for its path, CPU and Vulkan items (tools/tests/test_setup.py checks that every module they
+; reach is here). They come first, and the payload starts a new solid block (solidbreak): with solid compression,
+; unpacking a file means decompressing everything before it, and as the last entries they made the page freeze
+; while ~750 MB was read.
+Source: "{#Payload}\tools\release\oneq.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\intake.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\precheck.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\firstrun.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\launch.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_disc.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_import.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\rpcs3_locate.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\install_record.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\console_feed.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\fetch_toolchain.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\sessions.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\support.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\symbols.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\release\version_check.py"; DestDir: "{tmp}\rp\tools\release"; Flags: dontcopy
+Source: "{#Payload}\tools\kzbuild.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\tools\check-game-files.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\tools\edition_map.py"; DestDir: "{tmp}\rp\tools"; Flags: dontcopy
+Source: "{#Payload}\port\kz1hd\kz_exit.h"; DestDir: "{tmp}\rp\port\kz1hd"; Flags: dontcopy
 Source: "{#Payload}\work\toolchain-cache\python\*"; DestDir: "{tmp}\rp\python"; Flags: dontcopy recursesubdirs
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 ; Named again: a wildcard skips hidden files, and Wine shows a name that starts with a dot as hidden (firstrun.py
@@ -176,7 +205,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherExe}"; WorkingDir: 
 
 [Run]
 Filename: "{app}\{#LauncherExe}"; WorkingDir: "{app}"; Description: "&Play {#AppName} now"; Flags: postinstall nowait skipifsilent; Check: BuildSucceeded
-Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks again where your files are)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
+Filename: "{app}\scripts\run.cmd"; WorkingDir: "{app}"; Description: "&Build now in a console (it asks where your game is)"; Flags: postinstall shellexec skipifsilent unchecked; Check: BuildNotDone
 
 [Messages]
 ; The licence page shows the port's own licence (LICENSE, MIT). Its label also says that the game's licence is the
@@ -233,15 +262,20 @@ Type: filesandordirs; Name: "{app}\work\toolchain-cache\python\__pycache__"
 
 [Code]
 var
-  SourcePage: TInputOptionWizardPage;
-  RpcsNote: TNewMemo;
-  RpcsBrowse: TNewButton;
+  CopyPage: TWizardPage;
+  CopyBox: TNewComboBox;
+  CopyNote: TNewMemo;
+  FolderBtn, FileBtn: TNewButton;
+  HelpLink, AdvLink: TNewStaticText;
   DirNoteShown: Boolean;   { the update note is set once: ShowDirNote moves the controls under it each time }
-  RpcsLooked, RpcsOK: Boolean;
-  RpcsHint, RpcsRoot, RpcsGame, RpcsProblems: String;
-  GamePage: TInputDirWizardPage;
-  DiscPage: TInputDirWizardPage;
-  FilesPage: TInputFileWizardPage;
+  FoundLooked: Boolean;    { the search for a copy ran once, when the page was first shown }
+  Updating: Boolean;       { the box is filled by the code, not typed in: OnChange keeps the check }
+  CopyChecked, CheckedDir: String;   { the answer (and install folder) the note was made for }
+  FoundFill: String;       { the answer the search filled in: shown as found, looked at when the player presses Next }
+  CopyOK, CopyBlock: Boolean;
+  CopyProblem, RapPath: String;
+  FilesMode: Boolean;      { Advanced: the decrypted files (FGame, FEboot, FPsarc) instead of a copy }
+  FGame, FEboot, FPsarc: String;
   DlssPage: TWizardPage;
   DlssCheck: TNewCheckBox;
   StopBtn: TNewButton;
@@ -260,12 +294,22 @@ begin
   Result := not BuildSucceeded;
 end;
 
+{ One command-line argument in double quotes, read back whole by the Microsoft C runtime (Python's argv): a
+  backslash right before the closing quote would escape it (E:\ gave E:" and the rest of the line), so the trailing
+  backslashes are doubled. Paths hold no double quote (Windows refuses it in a name). }
 function Quote(S: String): String;
+var
+  I: Integer;
 begin
+  I := Length(S);
+  while (I > 0) and (S[I] = '\') do begin
+    S := S + '\';
+    I := I - 1;
+  end;
   Result := '"' + S + '"';
 end;
 
-{ The value of a whole "key=value" line of rpcs3_import.py's --out file (values may hold spaces); '' if none }
+{ The value of a whole "key=value" line of oneq.py's --out file (values may hold spaces); '' if none }
 function ResultValue(Lines: TArrayOfString; Key: String): String;
 var
   I: Integer;
@@ -287,6 +331,7 @@ begin
   P := Pos(' ' + Key + '=', ' ' + Line);
   if P = 0 then Exit;
   Result := Copy(Line, P + Length(Key) + 1, MaxInt);
+  if Key = 'file' then Exit;   { always the last field: the rest of the line, as names have spaces }
   P := Pos(' ', Result);
   if P > 0 then Result := Copy(Result, 1, P - 1);
 end;
@@ -358,8 +403,8 @@ begin
   end;
 end;
 
-{ The folder that holds PARAM.SFO, whichever level was picked: NPUA80856 (or NPEA00418) itself, or the folder it is
-  in }
+{ Advanced, decrypted files: the folder that holds PARAM.SFO, whichever level was picked: NPUA80856 (or NPEA00418)
+  itself, or the folder it is in }
 function ResolveGame(Dir: String): String;
 begin
   Result := RemoveBackslashUnlessRoot(Dir);
@@ -371,51 +416,20 @@ begin
     Result := AddBackslash(Result) + '{#EuTitleId}';
 end;
 
-function HasIso(Dir: String): Boolean;
-var
-  F: TFindRec;
-begin
-  Result := FindFirst(AddBackslash(Dir) + '*.iso', F);
-  if Result then FindClose(F);
-end;
-
-{ What to do with a disc image (.iso) found where a folder was expected (#202) }
-function IsoAdvice: String;
-begin
-  Result := 'Right-click the .iso, Open with, Windows Explorer: it opens as a drive; pick that drive. Or extract ' +
-    'it with 7-Zip and pick the folder with PS3_GAME in it.';
-end;
-
 function GameProblem(Dir: String): String;
 var
   Id: String;
 begin
   Result := '';
-  if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and
-     (FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') or DirExists(AddBackslash(Dir) + 'PS3_EXTRA')) then begin
-    Result := 'This is a copy of a game disc (it holds PS3_GAME), not an installed game folder. Go Back and choose ' +
-      '"From my disc", then pick this folder.';
-    Exit;
-  end;
-  if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and HasIso(Dir) then begin
-    Result := 'This folder holds a disc image (.iso), not an installed game folder. Go Back, choose "From my disc" ' +
-      'and give it the disc: ' + IsoAdvice;
-    Exit;
-  end;
   if not FileExists(AddBackslash(Dir) + 'PARAM.SFO') then begin
-    Result := 'No PARAM.SFO in this folder. Pick the installed game folder: {#TitleId}, installed from the ' +
-      'Killzone Trilogy disc''s Killzone HD package (it holds PARAM.SFO, TROPDIR and USRDIR; in RPCS3 it is ' +
-      'dev_hdd0\game\{#TitleId}).';
+    Result := 'No PARAM.SFO in this folder. Pick the installed game folder: it has PARAM.SFO and USRDIR in it. ' +
+      'Or close this and answer "Where is your game?" with your copy: the port makes the decrypted files itself.';
     Exit;
   end;
   Id := SfoField(AddBackslash(Dir) + 'PARAM.SFO', 'TITLE_ID');
-  if Id = 'BCES01743' then
-    Result := 'This is the game of the European Killzone HD disc (BCES-01743): its PS3_GAME folder, or a copy of it ' +
-      'kept as an installed folder. Go Back and choose "From my disc", then pick this folder (or the disc''s ' +
-      'folder, the one this PS3_GAME is in).'
-  else if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') then
-    Result := 'This is not Killzone HD: its PARAM.SFO says title ' + Id + ', the port needs {#TitleId} ' +
-      '(the Killzone HD package of the Killzone Trilogy disc) or {#EuTitleId} (the European edition).';
+  if (Id <> '{#TitleId}') and (Id <> '{#EuTitleId}') and (Id <> 'BCES01743') then
+    Result := 'This is not Killzone HD: its PARAM.SFO says title ' + Id + '. The port needs {#TitleId} (USA) or ' +
+      '{#EuTitleId} or BCES01743 (Europe).';
 end;
 
 { '' when Path looks like the tested file (its kind by the first bytes, its size), else what is wrong. The build's
@@ -436,12 +450,9 @@ begin
   end;
   M := Magic(Path);
   if not (((Kind = 'ELF') and (M = #127 + 'ELF')) or ((Kind = 'PSAR') and (M = 'PSAR'))) then begin
-    if M = 'SCE' + #0 then
-      Result := Name + ': this is the encrypted container (as EBOOT.BIN or a .sprx), not the decrypted file. ' +
-        'With the game installed in RPCS3, go Back and choose "Use my RPCS3 install".'
-    else if (Kind = 'PSAR') and (CompareText(ExtractFileExt(Path), '.edat') = 0) then
-      Result := Name + ': this is the encrypted .edat the package installs, not the decrypted archive. ' +
-        'With the game installed in RPCS3, go Back and choose "Use my RPCS3 install".'
+    if (M = 'SCE' + #0) or ((Kind = 'PSAR') and (CompareText(ExtractFileExt(Path), '.edat') = 0)) then
+      Result := Name + ': this file is still encrypted. Answer "Where is your game?" with your copy instead: the ' +
+        'port makes the decrypted files itself.'
     else
       Result := Name + ': this is not the right kind of file (it should start as ' + Kind + ').';
     Exit;
@@ -455,31 +466,13 @@ function FilesProblem: String;
 var
   P: String;
 begin
-  Result := '';
-  P := FileProblem(FilesPage.Values[0], 'EBOOT.elf', 'ELF', StrToInt64('{#EbootSize}'));
+  Result := GameProblem(FGame);
+  if Result <> '' then Result := Result + #13#10;
+  P := FileProblem(FEboot, 'EBOOT.elf', 'ELF', StrToInt64('{#EbootSize}'));
   if P <> '' then Result := Result + P + #13#10;
   { The decrypted archive is required: the port opens no .edat itself (patch 4023, since 0.9.0) }
-  P := FileProblem(FilesPage.Values[1], 'data_ps3.psarc', 'PSAR', StrToInt64('{#PsarcSize}'));
+  P := FileProblem(FPsarc, 'data_ps3.psarc', 'PSAR', StrToInt64('{#PsarcSize}'));
   if P <> '' then Result := Result + P + #13#10;
-end;
-
-{ An empty file field gets the file of that name next to one already picked, or in the game's USRDIR }
-procedure FillFile(I: Integer; Name: String);
-var
-  J: Integer;
-  D: String;
-begin
-  if FilesPage.Values[I] <> '' then Exit;
-  for J := 0 to 1 do
-    if (J <> I) and (FilesPage.Values[J] <> '') then begin
-      D := AddBackslash(ExtractFileDir(FilesPage.Values[J])) + Name;
-      if FileExists(D) then begin
-        FilesPage.Values[I] := D;
-        Exit;
-      end;
-    end;
-  D := AddBackslash(GamePage.Values[0]) + 'USRDIR\' + Name;
-  if FileExists(D) then FilesPage.Values[I] := D;
 end;
 
 { A remembered path inside the earlier install folder, which is gone (moved, issue #193): the same place in the
@@ -497,15 +490,6 @@ begin
     Result := AddBackslash(WizardDirValue) + Tail;
 end;
 
-procedure FillFiles;
-begin
-  FilesPage.Values[0] := MovedPath(FilesPage.Values[0]);
-  FilesPage.Values[1] := MovedPath(FilesPage.Values[1]);
-  FillFile(0, 'EBOOT.elf');
-  FillFile(1, 'data_ps3.psarc');
-end;
-
-{ A value from the command line (/GAME= and the others), else the last install's }
 procedure DlssLinkClick(Sender: TObject);
 var
   RC: Integer;
@@ -548,30 +532,326 @@ begin
   Link.OnClick := @DlssLinkClick;
 end;
 
+{ An NVIDIA graphics driver is installed (its API library, which every NVIDIA driver puts in System32): only then is
+  the DLSS question asked (an RTX card needs one) }
+function NvidiaPresent: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{sys}\nvapi64.dll'));
+end;
+
 { firstrun.py's --dlss answer: the box, or /DLSS=accept on a silent install }
 function DlssChoice: String;
 begin
   if DlssCheck.Checked then Result := 'accept' else Result := 'decline';
 end;
 
+{ A value from the command line (/COPY= and the others), else the last install's }
 function Pick(Param, Prev: String): String;
 begin
   Result := ExpandConstant('{param:' + Param + '|}');
   if Result = '' then Result := GetPreviousData(Prev, '');
 end;
 
-procedure CheckRpcs3(Hint: String); forward;
+{ The answer in the box, without the spaces and quotes a pasted path may bring }
+function Answer: String;
+begin
+  Result := RemoveQuotes(Trim(CopyBox.Text));
+end;
 
-{ "Find RPCS3...": the player picks RPCS3's folder (where rpcs3.exe is, its config folder, or the game folder RPCS3
-  installed), and the page looks there instead of the usual places }
-procedure RpcsBrowseClick(Sender: TObject);
+procedure SetBox(Text: String);
+begin
+  Updating := True;
+  CopyBox.Text := Text;
+  Updating := False;
+end;
+
+{ tools/release/oneq.py (the one question's helper) with the bundled Python, from the tmp folder (rp), before anything is
+  installed: its key=value lines (oneq.py writes --out in one rename, UTF-8 with a BOM, first line oneq=1). A
+  progress page while it is unpacked and runs (a second or two; a disc image or a package is read a little): the
+  wizard keeps answering. False when it did not answer in 60 s. }
+function RunHelper(Params, Title: String; var Lines: TArrayOfString): Boolean;
+var
+  Py, Res: String;
+  RC, Waited: Integer;
+  Wait: TOutputProgressWizardPage;
+begin
+  Res := ExpandConstant('{tmp}\rp\oneq-answer.txt');
+  DeleteFile(Res);   { a second answer must not read the first one's }
+  Wait := CreateOutputProgressPage('Your game', Title);
+  Wait.ProgressBar.Style := npbstMarquee;
+  Wait.Show;
+  try
+    try
+      ExtractTemporaryFiles('{tmp}\rp\*');
+    except
+      Log('oneq: the helper could not be unpacked: ' + GetExceptionMessage);
+    end;
+    Py := ExpandConstant('{tmp}\rp\python\python.exe');
+    if Exec(Py, Quote(ExpandConstant('{tmp}\rp\tools\release\oneq.py')) + ' ' + Params + ' --out ' + Quote(Res),
+            ExpandConstant('{tmp}\rp'), SW_HIDE, ewNoWait, RC) then begin
+      Waited := 0;
+      while not FileExists(Res) and (Waited < 1200) do begin
+        Sleep(50);
+        Wait.SetProgress(0, 0);   { lets the window repaint and answer }
+        Waited := Waited + 1;
+      end;
+    end;
+  finally
+    Wait.Hide;
+  end;
+  Result := LoadStringsFromFile(Res, Lines);
+  if not Result then Log('oneq: ' + Params + ': no answer in 60 s');
+end;
+
+{ What the note on the page was made for: the answer, its .rap and the DLSS box (its download line) }
+function CheckKey: String;
+begin
+  Result := Answer + '|' + RapPath + '|' + DlssChoice;
+end;
+
+{ The page's button: Next until the answer has been looked at and can be used (what was found and the confirmation
+  are on the page), then Install }
+procedure SetCopyButton;
+begin
+  if WizardForm.CurPageID <> CopyPage.ID then Exit;
+  if CopyOK and (CopyChecked = CheckKey) and (CheckedDir = WizardDirValue) then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)
+  else
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonNext);
+end;
+
+{ The search before the question (intake.py find: RPCS3's usual places and its game list, the root of each drive; no
+  wide search): the box's list. Exactly one copy found, and nothing answered yet: it is the answer. Hint: an RPCS3
+  folder the player picked (Advanced). }
+procedure FindCopies(Hint: String);
+var
+  Lines: TArrayOfString;
+  I, N: Integer;
+  P, First, Ed: String;
+begin
+  FoundLooked := True;
+  P := 'find';
+  if Hint <> '' then P := P + ' --hint ' + Quote(Hint);
+  if not RunHelper(P, 'Looking for your game...', Lines) then Exit;
+  CopyBox.Items.Clear;
+  N := 0;
+  First := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos('copy=', Lines[I]) = 1 then begin
+      P := Copy(Lines[I], 6, MaxInt);
+      if (N = 0) and (Pos('|', P) > 0) then Ed := Copy(P, Pos('|', P) + 1, MaxInt);
+      if Pos('|', P) > 0 then P := Copy(P, 1, Pos('|', P) - 1);
+      CopyBox.Items.Add(P);
+      if N = 0 then First := P;
+      N := N + 1;
+    end;
+  Log('oneq: ' + IntToStr(N) + ' copies found');
+  if (N = 1) and ((Answer = '') or (Hint <> '')) then SetBox(First);
+  if (N = 1) and (Answer = First) then begin
+    FoundFill := First;
+    if Ed = '' then Ed := 'Killzone HD';
+    CopyNote.Text := 'Found on this PC: ' + Ed + '. Press Next to use it, or pick another copy.';
+  end else if N > 1 then
+    CopyNote.Text := 'Found ' + IntToStr(N) + ' copies on this PC: open the list to choose one.';
+  if (N = 0) and (Hint <> '') then
+    MsgBox('No Killzone HD was found in that RPCS3. Install the game in that RPCS3 first, or answer the question ' +
+      'with your copy.', mbError, MB_OK);
+end;
+
+procedure CheckCopy; forward;
+
+{ The confirmation's line for NVIDIA DLSS, when its box is ticked }
+function DlssLine: String;
+begin
+  Result := 'Download: NVIDIA DLSS, from NVIDIA''s own repository, during the build (you accepted its licence).';
+end;
+
+{ What was found, and the confirmation: the edition, what is downloaded, the space, the time and the PC check's
+  warnings (oneq.py check: intake.py and precheck.py), on the page }
+procedure LookAtCopy;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  P, Note, L: String;
+  Dlss: Boolean;
+begin
+  CopyOK := False;
+  CopyBlock := False;
+  CopyProblem := '';
+  if FilesMode then
+    P := 'check ' + Quote(FGame) + ' --decrypted'
+  else begin
+    P := 'check ' + Quote(Answer);
+    if RapPath <> '' then P := P + ' --rap ' + Quote(RapPath);
+  end;
+  P := P + ' --root ' + Quote(WizardDirValue);
+  CopyChecked := CheckKey;
+  CheckedDir := WizardDirValue;
+  if not RunHelper(P, 'Looking at your game...', Lines) then begin
+    CopyProblem := 'Your game could not be looked at (the setup log says more). Try again, or pick it again.';
+    CopyNote.Text := CopyProblem;
+    CopyChecked := '';
+    Exit;
+  end;
+  { A PlayStation Store package without its licence: intake.py says need_rap=1 with code=no_rap (as a problem), so
+    the .rap is asked for whatever the result }
+  if (ResultValue(Lines, 'need_rap') = '1') and
+     ((ResultValue(Lines, 'code') = 'no_rap') or (ResultValue(Lines, 'result') = 'ok')) and (RapPath = '') then begin
+    MsgBox('This is a PlayStation Store package. Pick its licence file (.rap) next.', mbInformation, MB_OK);
+    if GetOpenFileName('The licence file (.rap) of your package', RapPath, ExtractFileDir(Answer),
+                       'Licence files (*.rap)|*.rap|All files|*.*', 'rap') then
+      CheckCopy
+    else begin
+      CopyProblem := 'This PlayStation Store package needs its licence file (.rap). Keep it in the same folder as ' +
+        'the .pkg, or pick it when asked.';
+      CopyNote.Text := CopyProblem;
+    end;
+    Exit;
+  end;
+  if ResultValue(Lines, 'result') <> 'ok' then begin
+    CopyProblem := ResultValue(Lines, 'message');
+    if CopyProblem = '' then CopyProblem := 'That is not a copy of Killzone HD the port can use.';
+    CopyNote.Text := CopyProblem + #13#10#13#10 + 'Not sure what to pick? Press "I don''t know what to pick".';
+    Log('oneq: ' + ResultValue(Lines, 'kind') + ' ' + ResultValue(Lines, 'code'));
+    Exit;
+  end;
+  { oneq.py's lines (what was found, what is downloaded, the space, the time, the warnings), with NVIDIA DLSS's
+    download after the other downloads when its box is ticked }
+  Note := '';
+  Dlss := DlssCheck.Checked;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos('line=', Lines[I]) = 1 then begin
+      L := Copy(Lines[I], 6, MaxInt);
+      if Dlss and (Pos('Found:', L) <> 1) and (Pos('Download:', L) <> 1) then begin
+        Note := Note + DlssLine + #13#10;
+        Dlss := False;
+      end;
+      Note := Note + L + #13#10;
+    end;
+  if Dlss then Note := Note + DlssLine + #13#10;
+  CopyBlock := ResultValue(Lines, 'block') = '1';
+  if CopyBlock then begin
+    CopyProblem := Note + #13#10 + 'Fix the problem above, then press Next again.';
+    Note := Note + #13#10 + 'Fix the problem above, then press Next again.';
+  end else
+    Note := Note + #13#10 + 'Press Install to start.';
+  CopyOK := not CopyBlock;
+  CopyNote.Text := Note;
+  Log('oneq: ' + ResultValue(Lines, 'kind') + ', edition ' + ResultValue(Lines, 'edition') + ', block ' +
+    ResultValue(Lines, 'block'));
+end;
+
+procedure CheckCopy;
+begin
+  LookAtCopy;
+  SetCopyButton;
+end;
+
+procedure CopyChange(Sender: TObject);
+begin
+  if Updating then Exit;
+  FilesMode := False;
+  RapPath := '';
+  CopyOK := False;
+  CopyNote.Text := 'Press Next: setup first shows what it found.';
+  SetCopyButton;
+end;
+
+procedure FolderClick(Sender: TObject);
 var
   D: String;
 begin
-  D := RpcsHint;
-  if BrowseForFolder('RPCS3''s folder (where rpcs3.exe is), or the game folder RPCS3 installed ' +
-                     '(dev_hdd0\game\{#TitleId}):', D, False) then
-    CheckRpcs3(D);
+  D := Answer;
+  if BrowseForFolder('Where is your game? Pick its folder.', D, False) then begin
+    FilesMode := False;
+    RapPath := '';
+    SetBox(D);
+    CheckCopy;
+  end;
+end;
+
+procedure FileClick(Sender: TObject);
+var
+  F: String;
+begin
+  F := '';
+  if GetOpenFileName('Where is your game? Pick its .pkg or .iso file.', F, '',
+                     'Game files (*.pkg, *.iso)|*.pkg;*.iso|All files|*.*', 'pkg') then begin
+    FilesMode := False;
+    RapPath := '';
+    SetBox(F);
+    CheckCopy;
+  end;
+end;
+
+{ "I don't know what to pick": what to pick for each kind of copy (oneq.py HELP_ROWS; tools/tests/test_setup.py checks
+  they agree). The guide is a button: a message box cuts a long address off and it cannot be clicked there. }
+procedure HelpClick(Sender: TObject);
+var
+  T: String;
+  RC: Integer;
+begin
+  T :=
+    '- Killzone HD installed in RPCS3: It is found by itself. If it was not, pick your RPCS3 folder (where ' +
+    'rpcs3.exe is).' + #13#10 +
+    '- The Killzone Trilogy disc, copied to this PC: The disc''s folder (it has PS3_EXTRA in it), or the file ' +
+    'DATA000.PKG.' + #13#10 +
+    '- The European Killzone HD disc (BCES-01743): The disc''s folder (it has PS3_GAME in it).' + #13#10 +
+    '- A disc image: The .iso file.' + #13#10 +
+    '- A PlayStation Store download: The .pkg file. If its .rap licence file is not in the same folder, you are ' +
+    'asked for it.' + #13#10 +
+    '- A game folder copied from a PS3: That folder (it has PARAM.SFO and USRDIR in it).' + #13#10#13#10 +
+    'Not sure? Pick the top folder of your copy. You see what was found before anything happens.';
+  if TaskDialogMsgBox('What to pick, for each kind of copy', T, mbInformation, MB_OKCANCEL, ['Open the full guide in your browser', 'Close'], 0) = IDOK then
+    ShellExec('open', '{#InstallDoc}', '', '', SW_SHOWNORMAL, ewNoWait, RC);
+end;
+
+{ "Advanced": an RPCS3 in another place (the search runs there), or the decrypted files (three picks) }
+procedure AdvClick(Sender: TObject);
+var
+  R: Integer;
+  D, G, E, A, P: String;
+begin
+  R := TaskDialogMsgBox('Advanced', 'Most players never need this.', mbConfirmation, MB_YESNOCANCEL, ['My RPCS3 is in another place', 'I have decrypted files (EBOOT.elf and data_ps3.psarc)'], 0);
+  if R = IDYES then begin
+    D := '';
+    if BrowseForFolder('Your RPCS3 folder (where rpcs3.exe is):', D, False) then begin
+      FindCopies(D);
+      if CopyBox.Items.Count = 1 then CheckCopy;
+    end;
+  end else if R = IDNO then begin
+    G := FGame;
+    if not BrowseForFolder('Your installed game folder (it has PARAM.SFO and USRDIR in it):', G, False) then Exit;
+    E := FEboot;
+    if not GetOpenFileName('Your decrypted EBOOT.elf', E, G, 'ELF files (*.elf)|*.elf|All files|*.*', 'elf') then Exit;
+    A := FPsarc;
+    if not GetOpenFileName('Your decrypted data_ps3.psarc', A, ExtractFileDir(E),
+                           'PSARC files (*.psarc)|*.psarc|All files|*.*', 'psarc') then Exit;
+    FGame := ResolveGame(G);
+    FEboot := E;
+    FPsarc := A;
+    P := FilesProblem;
+    if P <> '' then begin
+      MsgBox(P + #13#10 + 'What each file must be: {#FilesDoc}', mbError, MB_OK);
+      Exit;
+    end;
+    FilesMode := True;
+    SetBox(FGame);
+    CheckCopy;
+  end;
+end;
+
+function LinkLabel(Page: TWizardPage; Caption: String; Left, Top: Integer; Click: TNotifyEvent): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Page);
+  Result.Parent := Page.Surface;
+  Result.Left := Left;
+  Result.Top := Top;
+  Result.Caption := Caption;
+  Result.Font.Style := Result.Font.Style + [fsUnderline];
+  Result.Font.Color := clHighlight;
+  Result.Cursor := crHand;
+  Result.OnClick := Click;
 end;
 
 { Before the first page: a CPU below the level the build is made for (the launcher's --cpu-check, the test KZ1HD.exe
@@ -595,229 +875,110 @@ begin
   end;
 end;
 
-{ The height of an option page's list that shows all its items without a scroll bar: one line of the list's own
-  font, measured at the running display scale, plus each item's padding (#135) }
-function OptionListHeight(Page: TInputOptionWizardPage): Integer;
-var
-  Probe: TNewStaticText;
-begin
-  Probe := TNewStaticText.Create(Page);
-  Probe.Parent := Page.Surface;
-  Probe.Font.Assign(Page.CheckListBox.Font);
-  Probe.AutoSize := True;
-  Probe.Caption := 'Ag';
-  Result := Page.CheckListBox.Items.Count * (Probe.Height + ScaleY(6)) + ScaleY(6);
-  Probe.Free;
-end;
-
 procedure InitializeWizard;
+var
+  Hint: TNewStaticText;
+  W: Integer;
 begin
   { Modern style puts the header image flush with the window's right edge: move it 8 px in, and the page title and
     description, which end where the image starts, with it }
   WizardForm.WizardSmallBitmapImage.Left := WizardForm.WizardSmallBitmapImage.Left - ScaleX(8);
   WizardForm.PageNameLabel.Width := WizardForm.PageNameLabel.Width - ScaleX(8);
   WizardForm.PageDescriptionLabel.Width := WizardForm.PageDescriptionLabel.Width - ScaleX(8);
-  SourcePage := CreateInputOptionPage(wpSelectTasks, 'Your game',
-    'From your RPCS3, your game disc, or files you pick.',
-    'Setup looks for RPCS3 with Killzone HD ({#TitleId}, or NPEA00418 in Europe) in dev_hdd0\game: your RPCS3 ' +
-    'then decrypts a copy of the game''s EBOOT and data archive during the build. A disc copy or disc image (.iso), ' +
-    'even one in RPCS3''s list, goes through "From my disc". Your folders are only read.', True, False);
-  SourcePage.Add('Use my RPCS3 install');
-  SourcePage.Add('I will pick the game folder and the decrypted files myself');
-  { One line at 125% too: OptionListHeight counts one line per item (two lines put the list in a scroll box) }
-  SourcePage.Add('From my disc (the setup gets the official RPCS3)');
-  SourcePage.Add('Show me how');
-  SourcePage.SelectedValueIndex := 1;
-  if (Pick('DISC', 'Disc') <> '') and ((ExpandConstant('{param:DISC|}') <> '') or
-     (GetPreviousData('Source', '') = 'disc')) then
-    SourcePage.SelectedValueIndex := 2;
-  { The automatic search runs when the page is first shown; "Find RPCS3..." looks in the folder the player picks }
-  { All its items tall at any display scale: a fixed ScaleY height put the list in a scroll box at 125% (#135) }
-  SourcePage.CheckListBox.Height := OptionListHeight(SourcePage);
-  RpcsBrowse := TNewButton.Create(SourcePage);
-  RpcsBrowse.Parent := SourcePage.Surface;
-  RpcsBrowse.Left := 0;
-  RpcsBrowse.Top := SourcePage.CheckListBox.Top + SourcePage.CheckListBox.Height + ScaleY(6);
-  RpcsBrowse.Width := ScaleX(150);
-  RpcsBrowse.Height := ScaleY(23);
-  RpcsBrowse.Caption := '&Find RPCS3...';
-  RpcsBrowse.OnClick := @RpcsBrowseClick;
-  { What the RPCS3 check found, or why the RPCS3 option is greyed out, under the button: a read-only box that
-    scrolls, as the reasons can be longer than the room left on the page (#202: they were cut off) }
-  RpcsNote := TNewMemo.Create(SourcePage);
-  RpcsNote.Parent := SourcePage.Surface;
-  { beside the button, not under it: the box gets the button's row too, room for several lines at 1280x800 }
-  RpcsNote.Left := RpcsBrowse.Left + RpcsBrowse.Width + ScaleX(8);
-  RpcsNote.Top := RpcsBrowse.Top;
-  RpcsNote.Width := SourcePage.SurfaceWidth - RpcsNote.Left;
-  RpcsNote.Height := SourcePage.SurfaceHeight - RpcsNote.Top;
-  RpcsNote.ReadOnly := True;
-  RpcsNote.WordWrap := True;
-  RpcsNote.ScrollBars := ssVertical;
-  RpcsNote.TabStop := False;
-  RpcsNote.Text := '';
-  DiscPage := CreateInputDirPage(SourcePage.ID, 'Your game',
-    'Your Killzone Trilogy disc, or European Killzone HD disc, copied to this PC.',
-    'Pick the disc''s folder: it holds PS3_GAME (and PS3_EXTRA on Killzone Trilogy). A disc image (.iso): ' +
-    'right-click it, Open with, Windows Explorer, and pick the drive it opens as; or extract it with 7-Zip and pick ' +
-    'the folder with PS3_GAME. Setup only reads it. The build downloads the official RPCS3 (37 MB, from its GitHub ' +
-    'releases), which installs or decrypts the game''s files into the install folder: about 7 GB more disk. Your ' +
-    '7-Zip unpacks it on Windows 10, or 7-Zip''s own 7zr.exe (0.6 MB), downloaded too.', False, '');
-  DiscPage.Add('Disc folder (with PS3_GAME in it):');
-  GamePage := CreateInputDirPage(DiscPage.ID, 'Your game',
-    'Killzone HD as RPCS3 installed it ({#TitleId}, or NPEA00418 in Europe), with the decrypted files you made.',
-    'Pick the installed game folder: it holds PARAM.SFO, TROPDIR and USRDIR (in RPCS3: dev_hdd0\game\{#TitleId}; ' +
-    'picking the folder it is in also works). Setup only reads it. A disc copy or a disc image (.iso) is not ' +
-    'taken here: go Back and choose "From my disc".', False, '');
-  GamePage.Add('Installed game folder ({#TitleId}):');
-  FilesPage := CreateInputFilePage(GamePage.ID, 'Your decrypted files',
-    'Files made from your own game.',
-    'Decrypted, as docs/GETTING-FILES.md says: not EBOOT.BIN, not data_ps3.psarc.edat. The port opens no ' +
-    'encrypted file: with the game installed in RPCS3, go Back and choose "Use my RPCS3 install", which makes ' +
-    'both. Setup only reads these files.');
-  FilesPage.Add('EBOOT.elf (the game''s executable, decrypted):', 'ELF files (*.elf)|*.elf|All files|*.*', '.elf');
-  FilesPage.Add('data_ps3.psarc (the data archive, decrypted):', 'PSARC files (*.psarc)|*.psarc|All files|*.*', '.psarc');
-  CreateDlssPage(FilesPage.ID);
-  GamePage.Values[0] := Pick('GAME', 'Game');
-  DiscPage.Values[0] := Pick('DISC', 'Disc');
-  FilesPage.Values[0] := Pick('EBOOT', 'Eboot');
-  FilesPage.Values[1] := Pick('PSARC', 'Psarc');
+  CreateDlssPage(wpSelectTasks);
+  { The one question, what was found and Install, on one page (the last before the install: DisableReadyPage) }
+  CopyPage := CreateCustomPage(DlssPage.ID, 'Your game', 'Where is your game?');
+  Hint := TNewStaticText.Create(CopyPage);
+  Hint.Parent := CopyPage.Surface;
+  Hint.AutoSize := False;
+  Hint.WordWrap := True;
+  Hint.Width := CopyPage.SurfaceWidth;
+  Hint.Caption := 'Pick a folder, a .pkg file or an .iso file. A copy found on this PC is filled in. Your files are ' +
+    'only read.';
+  Hint.AdjustHeight;
+  W := ScaleX(72);
+  CopyBox := TNewComboBox.Create(CopyPage);
+  CopyBox.Parent := CopyPage.Surface;
+  CopyBox.Top := Hint.Top + Hint.Height + ScaleY(8);
+  CopyBox.Width := CopyPage.SurfaceWidth - 2 * (W + ScaleX(6));
+  CopyBox.OnChange := @CopyChange;
+  FolderBtn := TNewButton.Create(CopyPage);
+  FolderBtn.Parent := CopyPage.Surface;
+  FolderBtn.Left := CopyBox.Left + CopyBox.Width + ScaleX(6);
+  FolderBtn.Top := CopyBox.Top - ScaleY(1);
+  FolderBtn.Width := W;
+  FolderBtn.Height := ScaleY(23);
+  FolderBtn.Caption := '&Folder...';
+  FolderBtn.OnClick := @FolderClick;
+  FileBtn := TNewButton.Create(CopyPage);
+  FileBtn.Parent := CopyPage.Surface;
+  FileBtn.Left := FolderBtn.Left + W + ScaleX(6);
+  FileBtn.Top := FolderBtn.Top;
+  FileBtn.Width := W;
+  FileBtn.Height := ScaleY(23);
+  FileBtn.Caption := 'F&ile...';
+  FileBtn.OnClick := @FileClick;
+  HelpLink := LinkLabel(CopyPage, 'I don''t know what to pick', 0, CopyBox.Top + CopyBox.Height + ScaleY(8),
+                        @HelpClick);
+  AdvLink := LinkLabel(CopyPage, 'Advanced...', HelpLink.Left + HelpLink.Width + ScaleX(24), HelpLink.Top,
+                       @AdvClick);
+  { What was found, and the confirmation: a read-only box that scrolls, as warnings can be longer than the room left
+    on the page (#202: the reasons were cut off) }
+  CopyNote := TNewMemo.Create(CopyPage);
+  CopyNote.Parent := CopyPage.Surface;
+  CopyNote.Top := HelpLink.Top + HelpLink.Height + ScaleY(8);
+  CopyNote.Width := CopyPage.SurfaceWidth;
+  CopyNote.Height := CopyPage.SurfaceHeight - CopyNote.Top;
+  CopyNote.ReadOnly := True;
+  CopyNote.WordWrap := True;
+  CopyNote.ScrollBars := ssVertical;
+  CopyNote.TabStop := False;
+  CopyNote.Text := '';
+  { The answer: /COPY= (or 0.8.x's /DISC=) or the last install's; /GAME= with /EBOOT= and /PSARC= are the decrypted
+    files (Advanced) }
+  FGame := Pick('GAME', 'Game');
+  FEboot := Pick('EBOOT', 'Eboot');
+  FPsarc := Pick('PSARC', 'Psarc');
+  RapPath := Pick('RAP', 'Rap');
+  FilesMode := (FGame <> '') and (FEboot <> '') and (ExpandConstant('{param:COPY|}') = '') and
+    (ExpandConstant('{param:DISC|}') = '') and (ExpandConstant('{param:RPCS3|}') = '') and
+    ((ExpandConstant('{param:GAME|}') <> '') or (GetPreviousData('Source', '') = 'files'));
+  { The command line first, then the last install's answer. 0.8.x's /DISC= and /RPCS3= (an RPCS3 folder: intake.py
+    takes the game installed in it) are answers too; an upgrade from 0.8.x keeps what its source was: the disc it
+    built from (Source=disc), or the RPCS3 folder picked then (Source=rpcs3; none picked: the search finds it). The
+    disc field of an RPCS3 install is not filled in, as it would hide the copy found. }
+  if FilesMode then
+    SetBox(FGame)
+  else if ExpandConstant('{param:COPY|}') <> '' then
+    SetBox(ExpandConstant('{param:COPY|}'))
+  else if ExpandConstant('{param:DISC|}') <> '' then
+    SetBox(ExpandConstant('{param:DISC|}'))
+  else if ExpandConstant('{param:RPCS3|}') <> '' then
+    SetBox(ExpandConstant('{param:RPCS3|}'))
+  else if GetPreviousData('Copy', '') <> '' then
+    SetBox(GetPreviousData('Copy', ''))
+  else if GetPreviousData('Source', '') = 'disc' then
+    SetBox(GetPreviousData('Disc', ''))
+  else if GetPreviousData('Source', '') = 'rpcs3' then
+    SetBox(GetPreviousData('Rpcs3Dir', ''));
   { unticked unless the player accepted before (an upgrade) or passed /DLSS=accept }
   DlssCheck.Checked := CompareText(Pick('DLSS', 'Dlss'), 'accept') = 0;
+  { no NVIDIA driver, no question: an earlier yes is not used unseen (/DLSS=accept still is) }
+  if not NvidiaPresent and (ExpandConstant('{param:DLSS|}') = '') then DlssCheck.Checked := False;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
-  if SourcePage.SelectedValueIndex = 0 then
-    SetPreviousData(PreviousDataKey, 'Source', 'rpcs3')
-  else if SourcePage.SelectedValueIndex = 2 then
-    SetPreviousData(PreviousDataKey, 'Source', 'disc')
+  if FilesMode then
+    SetPreviousData(PreviousDataKey, 'Source', 'files')
   else
-    SetPreviousData(PreviousDataKey, 'Source', 'files');
-  SetPreviousData(PreviousDataKey, 'Disc', DiscPage.Values[0]);
-  SetPreviousData(PreviousDataKey, 'Game', GamePage.Values[0]);
-  SetPreviousData(PreviousDataKey, 'Eboot', FilesPage.Values[0]);
-  SetPreviousData(PreviousDataKey, 'Psarc', FilesPage.Values[1]);
+    SetPreviousData(PreviousDataKey, 'Source', 'copy');
+  if FilesMode then SetPreviousData(PreviousDataKey, 'Copy', '') else SetPreviousData(PreviousDataKey, 'Copy', Answer);
+  SetPreviousData(PreviousDataKey, 'Rap', RapPath);
+  SetPreviousData(PreviousDataKey, 'Game', FGame);
+  SetPreviousData(PreviousDataKey, 'Eboot', FEboot);
+  SetPreviousData(PreviousDataKey, 'Psarc', FPsarc);
   SetPreviousData(PreviousDataKey, 'Dlss', DlssChoice);
-  SetPreviousData(PreviousDataKey, 'Rpcs3Dir', RpcsHint);   { the folder picked with Find RPCS3..., else '' }
-end;
-
-{ "Your game": what the player's RPCS3 has (tools/release/rpcs3_import.py --resolve: read-only, under a second; all
-  the logic is there and host-tested). Run when the page is first shown (Hint: /RPCS3= or last time's pick, else
-  the usual places), and again for the folder picked with "Find RPCS3...". }
-procedure CheckRpcs3(Hint: String);
-var
-  Py, Res, Problem, Args: String;
-  Lines: TArrayOfString;
-  RC, I, Waited: Integer;
-  Wait: TOutputProgressWizardPage;
-begin
-  RpcsLooked := True;
-  RpcsOK := False;
-  RpcsProblems := '';
-  RpcsHint := Hint;
-  Res := ExpandConstant('{tmp}\rp\resolve.txt');
-  DeleteFile(Res);   { a second look (Find RPCS3...) must not read the first one's answer }
-  Args := '';
-  if Hint <> '' then Args := ' --rpcs3 ' + Quote(Hint);
-  { A progress page while the helper is unpacked and runs (a second or two): the wizard keeps answering, and the
-    player sees that something is happening }
-  Wait := CreateOutputProgressPage('Your game', 'Looking for RPCS3 and Killzone HD...');
-  Wait.ProgressBar.Style := npbstMarquee;
-  Wait.Show;
-  try
-    try
-      ExtractTemporaryFiles('{tmp}\rp\*');
-    except
-      Log('rpcs3: the helper could not be unpacked: ' + GetExceptionMessage);
-    end;
-    Py := ExpandConstant('{tmp}\rp\python\python.exe');
-    if Exec(Py, Quote(ExpandConstant('{tmp}\rp\rpcs3_import.py')) + ' --resolve' + Args + ' --out ' + Quote(Res),
-            ExpandConstant('{tmp}\rp'), SW_HIDE, ewNoWait, RC) then begin
-      { rpcs3_import.py writes --out in one rename, so the file is whole once it is there }
-      Waited := 0;
-      while not FileExists(Res) and (Waited < 600) do begin
-        Sleep(50);
-        Wait.SetProgress(0, 0);   { lets the window repaint and answer }
-        Waited := Waited + 1;
-      end;
-    end;
-  finally
-    Wait.Hide;
-  end;
-  if not LoadStringsFromFile(Res, Lines) then begin
-    RpcsProblems := 'The RPCS3 check could not run (see the setup log).';
-    Log('rpcs3: --resolve did not run or did not answer in 30 s');
-  end else begin
-    { the BOM of the first line is not part of its key }
-    if (GetArrayLength(Lines) > 0) and (Pos('status=', Lines[0]) > 1) then
-      Lines[0] := Copy(Lines[0], Pos('status=', Lines[0]), MaxInt);
-    RpcsOK := ResultValue(Lines, 'status') = 'ok';
-    RpcsRoot := ResultValue(Lines, 'root');
-    RpcsGame := ResultValue(Lines, 'game');
-    for I := 0 to GetArrayLength(Lines) - 1 do
-      if Pos('problem=', Lines[I]) = 1 then begin
-        Problem := Copy(Lines[I], 9, MaxInt);
-        if Pos('|', Problem) > 0 then Problem := Copy(Problem, Pos('|', Problem) + 1, MaxInt);
-        RpcsProblems := RpcsProblems + '- ' + Problem + #13#10;
-      end;
-    Log('rpcs3: status ' + ResultValue(Lines, 'status') + ', root ' + RpcsRoot);
-  end;
-  if RpcsOK then begin
-    SourcePage.CheckListBox.ItemCaption[0] := 'Use my RPCS3 install (' + RpcsRoot + ')';
-    SourcePage.CheckListBox.ItemEnabled[0] := True;
-    if SourcePage.SelectedValueIndex <> 2 then begin   { the disc, when chosen, stays chosen }
-      SourcePage.SelectedValueIndex := 0;
-      if (Hint = GetPreviousData('Rpcs3Dir', '')) and (GetPreviousData('Source', '') = 'files') then
-        SourcePage.SelectedValueIndex := 1;
-    end;
-    RpcsNote.Font.Color := clWindowText;
-    RpcsNote.Text := 'Found: Killzone HD in ' + RpcsGame + '.';
-  end else begin
-    SourcePage.CheckListBox.ItemCaption[0] := 'Use my RPCS3 install (not available: the reason is below)';
-    SourcePage.CheckListBox.ItemEnabled[0] := False;
-    if SourcePage.SelectedValueIndex <> 2 then SourcePage.SelectedValueIndex := 1;
-    RpcsNote.Font.Color := clRed;
-    RpcsNote.Text := 'Your RPCS3 cannot be used:' + #13#10 + RpcsProblems + #13#10 +
-      'Press "Find RPCS3..." for another folder, or choose another way above.';   { one line: room for the reason at 125% }
-  end;
-end;
-
-{ The RPCS3 route: the game folder and the files come from RPCS3, so their pages are skipped }
-function UseRpcs3: Boolean;
-begin
-  Result := RpcsOK and (SourcePage.SelectedValueIndex = 0);
-end;
-
-{ The disc route (tools/release/rpcs3_disc.py, firstrun.py --disc): the disc folder instead of the file pages }
-function UseDisc: Boolean;
-begin
-  Result := SourcePage.SelectedValueIndex = 2;
-end;
-
-{ '' when Dir can be the disc's folder, else why not; firstrun.py --disc then finds and checks the package (or the
-  European disc's PS3_GAME files) itself }
-function DiscProblem(Dir: String): String;
-begin
-  Result := '';
-  if Dir = '' then
-    Result := 'Pick the folder of your copied Killzone Trilogy disc (it holds PS3_GAME and PS3_EXTRA) or European ' +
-      'Killzone disc (it holds PS3_GAME).'
-  else if not DirExists(Dir) then
-    Result := 'There is no folder ' + Dir + '. Pick the folder of your copied Killzone Trilogy disc (it holds ' +
-      'PS3_GAME and PS3_EXTRA) or European Killzone disc (it holds PS3_GAME); a disc image (.iso) must be opened first.'
-  else if not DirExists(AddBackslash(Dir) + 'PS3_EXTRA') and
-          (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'PS3_EXTRA') <> 0) and
-          not FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') and
-          not FileExists(AddBackslash(Dir) + 'PARAM.SFO') and HasIso(Dir) then
-    Result := 'This folder holds a disc image (.iso), which setup cannot read as it is. ' + IsoAdvice
-  else if not DirExists(AddBackslash(Dir) + 'PS3_EXTRA') and
-          (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'PS3_EXTRA') <> 0) and
-          not FileExists(AddBackslash(Dir) + 'PS3_GAME\PARAM.SFO') and
-          not FileExists(AddBackslash(Dir) + 'PARAM.SFO') then
-    Result := 'No PS3_EXTRA or PS3_GAME folder in ' + Dir + '. Pick the folder of your copied Killzone Trilogy ' +
-      'disc (it holds PS3_GAME and PS3_EXTRA, where the Killzone HD package is) or European Killzone disc (it ' +
-      'holds PS3_GAME).';
 end;
 
 { An update whose earlier install folder is gone: the player moved or renamed it (issue #193) }
@@ -855,9 +1016,19 @@ begin
     ShowDirNote;
     DirNoteShown := True;
   end;
-  if CurPageID = GamePage.ID then GamePage.Values[0] := MovedPath(GamePage.Values[0]);
-  if (CurPageID = SourcePage.ID) and not RpcsLooked then CheckRpcs3(Pick('RPCS3', 'Rpcs3Dir'));
-  if CurPageID = FilesPage.ID then FillFiles;
+  if CurPageID = CopyPage.ID then begin
+    if FilesMode then begin
+      FGame := MovedPath(FGame);
+      FEboot := MovedPath(FEboot);
+      FPsarc := MovedPath(FPsarc);
+    end;
+    if not FoundLooked then FindCopies('');
+    { an answer given before (the last install's, /COPY=) is looked at now; the one the search filled in waits for
+      Next, with its "Found on this PC" note }
+    if (Answer <> '') and (Answer <> FoundFill) and ((CopyChecked <> CheckKey) or (CheckedDir <> WizardDirValue)) then
+      CheckCopy;
+    SetCopyButton;
+  end;
 end;
 
 { The install folder (after Project Helghast's and Project Pyrrhus's checks, MIT): a character CMake cannot take in
@@ -944,91 +1115,68 @@ begin
       MsgBox(Problem, mbError, MB_OK);
       Result := False;
     end;
-  end else if (CurPageID = SourcePage.ID) and (SourcePage.SelectedValueIndex = 3) then begin
-    { "Show me how": the steps (the same as firstrun.py's SHOW_ME_HOW), then the page again }
-    MsgBox('The easy way, through RPCS3:' + #13#10 +
-      '1. In RPCS3, install Killzone HD ({#TitleId}, or NPEA00418 in Europe) from your own Killzone Trilogy disc, or your PlayStation Store ' +
-      'copy with its licence.' + #13#10 +
-      '2. Run this setup again and choose "Use my RPCS3 install": your RPCS3 makes the copies the port needs, in ' +
-      'the install folder. Nothing is written into the game''s or RPCS3''s folders.' + #13#10#13#10 +
-      'Or, with a disc (no RPCS3 of yours needed): copy your Killzone Trilogy disc (or European Killzone HD disc) to ' +
-      'this PC, or open its .iso as a drive (right-click, Open with, Windows Explorer) or extract it with 7-Zip, and ' +
-      'choose "From my disc": the official RPCS3 is downloaded and makes the copies in the install folder.' + #13#10#13#10 +
-      'Or, with the decrypted files you already have: choose "I will pick the game folder and the decrypted files ' +
-      'myself" and give the installed game folder and EBOOT.elf.' + #13#10#13#10 +
-      'Every step: {#InstallDoc}' + #13#10 + 'What each file must be: {#FilesDoc}', mbInformation, MB_OK);
-    Result := False;
-  end else if CurPageID = DiscPage.ID then begin
-    Problem := DiscProblem(DiscPage.Values[0]);
-    if Problem <> '' then begin
-      MsgBox(Problem, mbError, MB_OK);
+  end else if CurPageID = CopyPage.ID then begin
+    if Answer = '' then begin
+      MsgBox('Where is your game? Pick its folder, its .pkg or its .iso first (Folder... or File...). Not sure? ' +
+        'Press "I don''t know what to pick".', mbInformation, MB_OK);
       Result := False;
-    end;
-  end else if CurPageID = GamePage.ID then begin
-    GamePage.Values[0] := ResolveGame(GamePage.Values[0]);
-    Problem := GameProblem(GamePage.Values[0]);
-    if Problem <> '' then begin
-      MsgBox(Problem, mbError, MB_OK);
+    end else if (CopyChecked <> CheckKey) or (CheckedDir <> WizardDirValue) then begin
+      { a new answer: what was found comes first (the button then reads Install), and Install starts on the next
+        press }
+      CheckCopy;
       Result := False;
-    end;
-  end else if CurPageID = FilesPage.ID then begin
-    Problem := FilesProblem;
-    if Problem <> '' then begin
-      MsgBox(Problem + #13#10 + 'What each file must be: {#FilesDoc}', mbError, MB_OK);
+    end else if not CopyOK then begin
+      { the player fixed the problem (freed space, closed programs) and presses again: look again first }
+      CheckCopy;
+      if not CopyOK and (CopyProblem <> '') then MsgBox(CopyProblem, mbError, MB_OK);
       Result := False;
     end;
   end;
 end;
 
-{ Silent installs never press Next: the pages are skipped, and the values are checked here instead }
+{ Silent installs never press Next: the page is skipped, and the answer is checked by the build itself. The DLSS
+  page only with an NVIDIA driver (NvidiaPresent). "Your game" only with "Build now": without it the launcher's first
+  start asks the question (once: setup keeps only decrypted files, firstrun.py --save-paths), so it is not asked here
+  too. }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := WizardSilent and ((PageID = SourcePage.ID) or (PageID = DiscPage.ID) or (PageID = GamePage.ID) or
-    (PageID = FilesPage.ID) or (PageID = DlssPage.ID));
-  if (UseRpcs3 or UseDisc) and ((PageID = GamePage.ID) or (PageID = FilesPage.ID)) then Result := True;
-  if (PageID = DiscPage.ID) and not UseDisc then Result := True;
+  Result := (WizardSilent and ((PageID = CopyPage.ID) or (PageID = DlssPage.ID))) or
+    ((PageID = DlssPage.ID) and not NvidiaPresent) or
+    ((PageID = CopyPage.ID) and not WizardIsTaskSelected('buildnow'));
 end;
 
-{ The required files, checked; silent installs with any of them missing build nothing }
+{ Something to build from; silent installs with nothing given (or decrypted files that are not right) build nothing }
 function FilesReady: Boolean;
 var
   P: String;
 begin
-  if UseRpcs3 then begin
-    Result := True;   { firstrun.py --rpcs3 checks them, after the decrypted copies are made }
+  if not FilesMode then begin
+    Result := Answer <> '';   { firstrun.py --copy checks the copy itself }
+    if not Result then Log('build: no game given');
     Exit;
   end;
-  if UseDisc then begin
-    P := DiscProblem(DiscPage.Values[0]);   { firstrun.py --disc checks the package itself }
-    Result := P = '';
-    if not Result then Log('disc: ' + P);
-    Exit;
-  end;
-  P := '';
-  if GamePage.Values[0] = '' then P := 'no game folder. '
-  else P := GameProblem(ResolveGame(GamePage.Values[0]));
-  P := P + FilesProblem;
+  P := FilesProblem;
   Result := P = '';
   if not Result then Log('game files: ' + P);
 end;
 
+{ firstrun.py's options for the answer: --copy PATH [--rap FILE] (intake.py makes the copy ready), or the decrypted
+  files }
 function PathArgs: String;
 begin
   Result := '';
-  if UseRpcs3 then begin
-    Result := ' --rpcs3 ' + Quote(RpcsRoot);
+  if FilesMode then begin
+    if FGame <> '' then Result := Result + ' --game ' + Quote(FGame);
+    if FEboot <> '' then Result := Result + ' --eboot ' + Quote(FEboot);
+    if FPsarc <> '' then Result := Result + ' --psarc ' + Quote(FPsarc);
     Exit;
   end;
-  if UseDisc then begin
-    Result := ' --disc ' + Quote(RemoveBackslashUnlessRoot(DiscPage.Values[0]));
-    Exit;
-  end;
-  if GamePage.Values[0] <> '' then Result := Result + ' --game ' + Quote(ResolveGame(GamePage.Values[0]));
-  if FilesPage.Values[0] <> '' then Result := Result + ' --eboot ' + Quote(FilesPage.Values[0]);
-  if FilesPage.Values[1] <> '' then Result := Result + ' --psarc ' + Quote(FilesPage.Values[1]);
+  if Answer = '' then Exit;
+  Result := ' --copy ' + Quote(RemoveBackslashUnlessRoot(Answer));
+  if RapPath <> '' then Result := Result + ' --rap ' + Quote(RapPath);
 end;
 
-{ The file firstrun.py's rpcs3 step is decrypting (its PROGRESS line's file=, rpcs3_import.py's output names) }
+{ The file firstrun.py's first step (making the copy ready) is on (its PROGRESS line's file=) }
 function RpcsFile(Name: String): String;
 begin
   if Name = 'EBOOT.elf' then Result := 'the game''s EBOOT'
@@ -1040,7 +1188,8 @@ end;
 function StepLabel(Name: String): String;
 begin
   { The steps of tools/release/firstrun.py (tools/tests/test_setup.py checks the names) }
-  if Name = 'rpcs3' then Result := 'Decrypting copies with your RPCS3'
+  if Name = 'copy' then Result := 'Getting your game ready'
+  else if Name = 'rpcs3' then Result := 'Decrypting copies with your RPCS3'
   else if Name = 'disc' then Result := 'Installing the game from your disc with the official RPCS3'
   else if Name = 'check' then Result := 'Checking your game files'
   else if Name = 'venv' then Result := 'Installing the build tools'
@@ -1173,7 +1322,7 @@ begin
           Pct := Field(L, 'pct');
           P := Pos('.', Pct);
           if P > 0 then Pct := Copy(Pct, 1, P - 1);
-          if (Name = 'rpcs3') and (Field(L, 'file') <> '') then
+          if ((Name = 'copy') or (Name = 'rpcs3') or (Name = 'disc')) and (Field(L, 'file') <> '') then
             Page.SetText(StepLabel(Name) + ': ' + RpcsFile(Field(L, 'file')) + ' (' +
               IntToStr(StrToIntDef(Field(L, 'done'), 0) + 1) + ' / ' + Field(L, 'total') + ')',
               'Step ' + Field(L, 'step') + ', ' + Clock(StrToIntDef(Field(L, 'elapsed'), 0)))
@@ -1224,8 +1373,8 @@ procedure SavePaths;
 var
   RC: Integer;
 begin
-  { the RPCS3 and disc routes save their paths when they have made the copies }
-  if (PathArgs = '') or UseRpcs3 or UseDisc then Exit;
+  { a copy's paths are saved when it has been made ready (firstrun.py --copy); the decrypted files now }
+  if not FilesMode or (PathArgs = '') then Exit;
   if Exec(ExpandConstant('{app}\work\toolchain-cache\python\python.exe'),
           Quote(ExpandConstant('{app}\tools\release\firstrun.py')) + ' --root ' + Quote(ExpandConstant('{app}')) +
           ' --save-paths' + PathArgs, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0) then
@@ -1265,7 +1414,8 @@ var
 begin
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then Exit;
   Data := ExpandConstant('{userappdata}\Project Vekta');
-  if DirExists(Data) and AskDelete(Data) then DelTree(Data, True, True, True);
+  if DirExists(Data) and AskDelete(Data + #13#10 +
+    'Every Project Vekta install on this PC that is not portable uses them.') then DelTree(Data, True, True, True);
   Vfs := ExpandConstant('{app}\work\vfs');
   if (DirExists(Vfs + '\gamedata') or FileExists(Vfs + '\kz1hd_pc.ini') or FileExists(Vfs + '\kz1hd_keys.ini')) and
      AskDelete(Vfs) then begin

@@ -9,8 +9,9 @@
 Prints the facts (version, system, GPU and driver, from the session header), how the run ended (a crash or hang
 report and its signature), the known problems of tools/crash-signatures.tsv the log matches, the stall log's summary
 (the [kz-stall] and [rsx stall] lines: long frames by cause, the worst ones, long shader waits) and a frame limit
-above the display's refresh rate with V-Sync on (#121, Report 6). A support package is read without unpacking it:
-only its .log, .txt and .json(l) members. Standard library only; nothing is sent anywhere.
+above the display's refresh rate with V-Sync on (#121, Report 6), and the install record's last installs (at which
+step each stopped: work/install-record.jsonl, tools/release/install_record.py). A support package is read without
+unpacking it: only its .log, .txt and .json(l) members; an install-record.jsonl can be given alone too. Standard library only; nothing is sent anywhere.
 """
 import argparse
 import os
@@ -153,7 +154,20 @@ def report(texts, table):
     note = limit_over_refresh(log)
     if note:
         out.append("note: " + note)
+    out += install_lines(texts)
     return out, found
+
+
+def install_lines(texts, n=3):
+    """The install record's newest n installs, one line each ("install: none recorded" when there is no record)."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+    import install_record
+    rec = next((t for name, t in texts.items() if os.path.basename(name) == install_record.NAME), None)
+    if rec is None:
+        return ["install: no install record (a package from before 0.9.0, or no install ran here)"]
+    entries = install_record.parse(rec)
+    lines = install_record.summary(entries, n)
+    return [f"install: {len(install_record.runs(entries))} recorded"] + ["  " + ln for ln in lines]
 
 
 def main(argv=None):

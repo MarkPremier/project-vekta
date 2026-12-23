@@ -1,12 +1,30 @@
 #!/bin/sh
 # Project Vekta, Linux release folder: the one program to start (a launcher starts this, with no arguments, from this
-# folder). It plays; before the first build it checks your files and builds first, asking nothing when RPCS3 and the
-# game are in their usual places (tools/release/launch.py --build-if-needed). Its options: --game DIR, --eboot FILE,
+# folder). It plays; before the first build it asks the one question, "Where is your game?" (tools/release/oneq.py),
+# in this terminal, or with no terminal (Steam, the Steam Deck, a file manager) in a window of zenity or kdialog, then
+# builds (tools/release/launch.py --build-if-needed). Its options: --copy PATH [--rap FILE], --game DIR, --eboot FILE,
 # --psarc FILE, --rpcs3 [DIR] (kept in work/paths.env), --fullscreen, --prepare (no window, no question: see
 # scripts/prepare.sh), --help. Exit codes: port/kz1hd/kz_exit.h. Uses no HOME, USER or XDG_RUNTIME_DIR of its own.
-# The first run's questions: scripts/run.sh. Needs Python 3.10 or newer, a Vulkan driver and the system's SDL2.
+# Needs Python 3.10 or newer, a Vulkan driver and the system's SDL2.
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 cd "$here" || exit 1
+dialog() {   # a dialog program with the system's libraries, not the Steam runtime's (as tools/release/oneq.py does)
+  if [ -n "$STEAM_RUNTIME$SteamAppId$SteamGameId$STEAM_COMPAT_DATA_PATH" ]; then
+    env LD_LIBRARY_PATH="${SYSTEM_LD_LIBRARY_PATH:-}" LD_PRELOAD="${SYSTEM_LD_PRELOAD:-}" "$@"
+  else
+    "$@"
+  fi
+}
+say() {   # a message the player sees: stderr, and a window when there is no terminal
+  echo "project-vekta: $1" >&2
+  [ -t 2 ] && return
+  if command -v zenity >/dev/null 2>&1; then   # zenity reads markup: an & or < would empty the text
+    dialog zenity --error --title="Project Vekta" \
+      --text="$(printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then dialog kdialog --title "Project Vekta" --error "$1" 2>/dev/null
+  elif command -v notify-send >/dev/null 2>&1; then dialog notify-send "Project Vekta" "$1" 2>/dev/null
+  fi
+}
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null ||
-  { echo "project-vekta: Python 3.10 or newer is needed (python3): install it from your distribution" >&2; exit 1; }
+  { say "Python 3.10 or newer is needed. Install python3 from your distribution's packages, then start again."; exit 1; }
 exec python3 "$here/tools/release/launch.py" --root "$here" --build-if-needed "$@"

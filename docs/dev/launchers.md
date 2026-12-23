@@ -24,7 +24,7 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   A game folder there with no RPCS3 that has the game says its EBOOT needs RPCS3 (exit code `NO_RPCS3`), not "not an
   RPCS3 folder".
 - **The prepare step:** `scripts/prepare.cmd` and `scripts/prepare.sh` (`launch.py --prepare`). No window and no
-  question; `progress <0..1> <text>` lines; on a failure one `reason <text>` line at the end; exit 0 when built.
+  question; `progress <0..1> <text>` lines; on a failure one `Reason: <text>` line at the end; exit 0 when built.
   `--timeout SECS` stops it cleanly (the next run resumes). `--dlss accept` is the player's answer to NVIDIA's DLSS
   SDK licence, never given for them.
 - **The exit codes:** one table, `port/kz1hd/kz_exit.h`, for the exe and the launcher; `launch.py` reads it, and

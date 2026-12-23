@@ -153,9 +153,8 @@ def cpu_line(have, need):
             f"one has x86-64-v{have}. The game cannot run on it")
 
 
-RPCS3_ROUTE = ("when the game is installed in RPCS3, run the first run again (scripts/run.cmd, scripts/run.sh or "
-               "install.sh) and choose \"Use my RPCS3 install\" (\"From my disc\" with the disc's package): RPCS3 "
-               "makes the decrypted copies")
+RPCS3_ROUTE = ("install it in your RPCS3, then start again: it is found by itself, and RPCS3 makes the decrypted "
+               "copies (or answer \"Where is your game?\" with your copy: a folder, a .pkg or an .iso)")
 
 
 def folder_note(label, path):

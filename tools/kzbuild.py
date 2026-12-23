@@ -21,6 +21,8 @@ fetches it into work/toolchain-cache/dlss-sdk after the player accepted NVIDIA's
 its runtime library goes beside the program (libnvidia-ngx-dlss.so.* beside KZ1HD, nvngx_dlss.dll beside KZ1HD.exe).
 Unset, the build has no DLSS and no NVIDIA file is left beside it. KZ_DATA_TIMEOUT (default 300, seconds;
 ASSUMPTION: enough for a slow hard disk, not measured): how long the data step waits for the game to pass its key.
+KZ_NO_LINK=1 (default unset): the build step compiles every object and library but does not link the program (CI's
+hostile-path job, with tools/stub_lift.py's stand-in lift; see ninja()).
 Exit 0 = done, 1 = a step failed (its reason on
 stderr). Standard library only, Python 3.8+.
 
@@ -107,8 +109,8 @@ def archive(e):
     if os.path.isfile(e["KZ_PSARC"]):
         return e["KZ_PSARC"]
     edat = os.path.join(e["KZ_GAME"], "USRDIR", EDAT_NAME)
-    more = (f"; the game's {edat} is encrypted: have your RPCS3 decrypt it (the setup's \"Use my RPCS3 install\" or "
-            "\"From my disc\", tools/release/firstrun.py --rpcs3 or --disc)") if os.path.isfile(edat) else ""
+    more = (f"; the game's {edat} is encrypted: install it in your RPCS3, then start again: it is found by itself "
+            "(or answer \"Where is your game?\" with your copy)") if os.path.isfile(edat) else ""
     raise Fail(f"no {e['KZ_PSARC']} (KZ_PSARC; docs/GETTING-FILES.md){more}")
 
 
@@ -730,7 +732,55 @@ def lift_defs(e):
             f"-DSPU_DIR={os.path.join(w, 'lift', 'spu')}", f"-DKZ_EDITION={ed}"]
 
 
+OBJECT_EXT = (".o", ".obj", ".a", ".lib")
+
+
+def objects_only(listing):
+    """The targets of `ninja -t targets all` that are objects or static libraries: everything the program's link
+    reads but the link itself (KZ_NO_LINK)."""
+    out = []
+    for line in listing.splitlines():
+        name = line.rpartition(": ")[0].strip()
+        if name.endswith(OBJECT_EXT):
+            out.append(name)
+    return out
+
+
+def link_inputs(query):
+    """The objects and static libraries `ninja -t query PROGRAM` names as the program's inputs (explicit and
+    implicit): what its link reads (KZ_NO_LINK). Not every object in the build graph: ps3recomp is added with
+    EXCLUDE_FROM_ALL, and its own tests (v0.20.0 brought one that does not build against the port's patches) stay
+    out, as in a real build."""
+    out, inputs = [], False
+    for line in query.splitlines():
+        t = line.strip()
+        if t.startswith("input:"):
+            inputs = True
+            continue
+        if t.startswith("outputs:"):
+            inputs = False
+            continue
+        if inputs and not t.startswith("||"):
+            name = t[1:].strip() if t.startswith("|") else t
+            if name.endswith(OBJECT_EXT) and name not in out:
+                out.append(name)
+    return out
+
+
 def ninja(e, b):
+    """Ninja in the build folder. KZ_NO_LINK=1 (default unset; CI's hostile-path job, which builds from a stand-in
+    lift, tools/stub_lift.py): every object and static library, not the program itself."""
+    if e.get("KZ_NO_LINK") == "1":
+        listed = run(["ninja", "-C", b, "-t", "targets", "all"], e, "capture")
+        prog = next((n for n in ("KZ1HD.exe", "KZ1HD") if any(ln.startswith(n + ": ") for ln in listed.splitlines())),
+                    None)
+        targets = link_inputs(run(["ninja", "-C", b, "-t", "query", prog], e, "capture")) if prog else \
+            objects_only(listed)
+        if not targets:
+            raise Fail(f"KZ_NO_LINK: ninja lists no object in {b}")
+        print(f"build: KZ_NO_LINK=1, {len(targets)} objects and libraries, no link", flush=True)
+        run(["ninja", "-C", b, "-j", jobs(e), *targets], e)
+        return
     run(["ninja", "-C", b, "-j", jobs(e)], e)
 
 
@@ -760,7 +810,8 @@ def build_linux(e):
          f"-DKZ_MARCH={march(e)}", "-DPS3RECOMP_RSX_VULKAN=ON", *dlss_defs(e), *defs], e, "null")
     ninja(e, b)
     place_dlss(e, b)
-    print(f"build: {os.path.join(b, 'KZ1HD')}", flush=True)
+    if e.get("KZ_NO_LINK") != "1":
+        print(f"build: {os.path.join(b, 'KZ1HD')}", flush=True)
 
 
 # The NGX library each build links and the DLSS runtime library it puts beside the program (the SDK's own paths; NGX
@@ -836,7 +887,8 @@ def build_linux_pinned(e):
             os.symlink(os.readlink(src), dst)
         else:
             place(src, dst)
-    print(f"build: {j(b, 'KZ1HD')}", flush=True)
+    if e.get("KZ_NO_LINK") != "1":
+        print(f"build: {j(b, 'KZ1HD')}", flush=True)
 
 
 FFMPEG_HEADERS = ("libavcodec", "libavformat", "libavutil", "libswscale", "libswresample")
@@ -907,7 +959,8 @@ def build_windows(e):
             place(j(dll_dir, d), j(b, d))
     if not any(f.startswith("avcodec-") and f.endswith(".dll") for f in os.listdir(b)):
         print(f"note: no FFmpeg DLLs in {b} (the movies are skipped)", flush=True)
-    print(f"built: {j(b, 'KZ1HD.exe')}", flush=True)
+    if e.get("KZ_NO_LINK") != "1":
+        print(f"built: {j(b, 'KZ1HD.exe')}", flush=True)
 
 
 def cmd_build(e, a):
