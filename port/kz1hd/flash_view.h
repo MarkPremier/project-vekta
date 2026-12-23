@@ -1,7 +1,8 @@
-/* PS2 Style muzzle flashes: the game reads data_ps3.psarc with the changed flashes in it (flash_archive.h, flash_core.h).
- * Call before the game's code runs. When they cannot be made, the game gets its own archive and *on becomes false. */
+/* PS2 Style muzzle flashes and glows: the game reads data_ps3.psarc with the changes in it (flash_archive.h,
+ * flash_core.h, glow_patches.h). Call before the game's code runs; NULL leaves that part alone. When a part cannot be
+ * made, the game gets its own data for it and *part becomes false. */
 #ifndef KZ_FLASH_VIEW_H
 #define KZ_FLASH_VIEW_H
 #include <atomic>
-void kz_flash_view_install(std::atomic<bool>* on);
+void kz_flash_view_install(std::atomic<bool>* flashes, std::atomic<bool>* glows);
 #endif

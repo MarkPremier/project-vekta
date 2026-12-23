@@ -26,6 +26,9 @@ program and folder that build it. Until a release that calls itself playable
 - Options > PC > Muzzle Flash offers PS3 Style (default) and PS2 Style, from the next start. The latter gives the
   weapons of the player, the other characters and the vehicles the PS2 game's flashes, made in memory from the player's
   own HD data (#93).
+- Options > PC > Eye and Lamp Glow offers PS3 Style (default) and PS2 Style, from the next start. In PS2 Style the glow
+  of the Helghast's eyes, of lamps and signs and the mall's light beams fade as they turn away from the camera, as in
+  the PS2 game; in PS3 Style half of the glow stays.
 - PS2 Style also draws tracers at their 30 Hz length at any frame rate; at 60 fps the game draws them half as
   long (#93).
 

@@ -2,6 +2,7 @@
  * several blocks, every other entry reads as before, and a file that does not fit is refused. No game data: the change
  * itself (flash_core.h) is only checked to refuse a file it does not know. */
 #include "flash_core.h"
+#include "glow_patches.h"
 
 static int fails;
 #define EXPECT(c, what) do { if (c) printf("ok   %s\n", what); else { fprintf(stderr, "FAIL: %s\n", what); fails++; } } while (0)
@@ -105,6 +106,43 @@ int main(int, char** argv)
         }
         EXPECT(same, "reads at any place give the same bytes");
         EXPECT(a.read(f, a.size, all.data(), 1) == 0, "nothing at the end");
+        fclose(f);
+    }
+    {   /* small patches in two entries, then a third one that grows */
+        std::vector<FlashBytes> want = e;
+        for (size_t p : { (size_t)70000, (size_t)199999 }) want[1][p] ^= 0xFF;
+        want[3][300000] ^= 0xFF;   /* the short last block */
+        want[2].insert(want[2].begin(), 90000, 7);
+        auto change = [&](int i, size_t p) { return FlashArchive::Patch{ p, { e[i][p] }, { want[i][p] } }; };
+        FILE* f = fopen(path.c_str(), "rb");
+        FlashArchive a;
+        a.open(f);
+        a.patch(f, "first.bin", { change(1, 70000), change(1, 199999) });
+        a.patch(f, "last.bin", { change(3, 300000) });
+        a.edit(f, "allweapons.default.core", [&](FlashBytes& b) { b = want[2]; });
+        FlashBytes all(a.size);
+        printf("patched\n");
+        EXPECT(a.read(f, 0, all.data(), all.size()) == all.size(), "the whole view reads");
+        for (int i = 0; i < 4; i++) EXPECT(unpack(all, i) == want[i], "an entry of the patched archive");
+        bool same = true;
+        for (size_t p = 0; p < all.size(); p += 997) {
+            uint8_t b[70001];
+            const size_t k = a.read(f, p, b, sizeof b);
+            same = same && k == std::min(sizeof b, all.size() - p) && !memcmp(b, &all[p], k);
+        }
+        EXPECT(same, "reads across its pieces give the same bytes");
+        auto refused = [&](FlashArchive::Patch p) {
+            FlashArchive b;
+            b.open(f);
+            try { b.patch(f, "first.bin", { p }); } catch (const std::exception& x) { return std::string(x.what()); }
+            return std::string();
+        };
+        EXPECT(refused({ 5, { (uint8_t)(e[1][5] ^ 1) }, { 0 } }) == "unexpected content", "a patch on other content is refused");
+        EXPECT(refused({ 200000, { 0 }, { 0 } }) == "a patch does not fit", "a patch past the end is refused");
+        EXPECT(refused({ 65535, { 0, 0 }, { 0, 0 } }) == "a patch does not fit", "a patch across blocks is refused");
+        std::string what;
+        try { kz_glow_patches(a, f); } catch (const std::exception& x) { what = x.what(); }
+        EXPECT(what == "the entry is missing", "the glow patches refuse an archive without their files");
         fclose(f);
     }
     FILE* f = fopen(path.c_str(), "rb");

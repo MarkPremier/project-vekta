@@ -180,6 +180,10 @@ nothing is written to disk, and no PS2 disc is needed. It works however the game
 file (`AllWeapons.Default.core`) is supported: with another one the log says so, and the flashes and the tracers stay
 PS3 Style.
 
+**Options > PC > Eye and Lamp Glow** (`eye_lamp_glow = ps3` or `ps2`) works the same way and on its own. PS2 Style lets
+the glow of the Helghast's eyes, of lamps and signs and the light beams in the mall fade as they turn away from the
+camera, as the PS2 game does. In PS3 Style half of the glow stays.
+
 Headless runs for tests: `PS3RECOMP_VK_WINDOW=0 tools/run.sh SECONDS LOG`, with `PAD_SCRIPT="seconds:buttons,..."`
 for scripted input (see `tools/run.sh` and `docs/dev/testing.md`).
 

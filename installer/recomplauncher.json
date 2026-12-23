@@ -191,6 +191,11 @@
         {"label": "PS3 Style", "set": {"muzzle_flash": "ps3"}},
         {"label": "PS2 Style", "set": {"muzzle_flash": "ps2"}}
       ] },
+    {"id": "eye_lamp_glow", "label": "Eye and Lamp Glow", "group": "Picture", "defaults": {"eye_lamp_glow": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"eye_lamp_glow": "ps3"}},
+        {"label": "PS2 Style", "set": {"eye_lamp_glow": "ps2"}}
+      ] },
     {"id": "anisotropic", "label": "Anisotropic Filtering", "group": "Picture", "defaults": {"anisotropic": "game"},
       "choices": [
         {"label": "Original", "set": {"anisotropic": "game"}},

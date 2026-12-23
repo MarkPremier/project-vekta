@@ -65,6 +65,7 @@ are off by default; display and input improvements may be on.
 | Sound output: stereo, 5.1, 7.1 | stereo | `speakers` |
 | Language: system, English (US, UK), French, Spanish | system | `language`; system follows the PC's language, also to the European edition's German, Italian and Dutch |
 | Muzzle Flash | PS3 Style | `muzzle_flash = ps2` makes the PS2 game's flashes from the HD data, in memory, and gives tracers their 30 Hz length at any rate. See [BUILDING.md](BUILDING.md) for the weapons it covers. |
+| Eye and Lamp Glow | PS3 Style | `eye_lamp_glow = ps2` lets the glow of the Helghast's eyes, lamps and signs fade as it turns away from the camera, as in the PS2 game; from the next start. See [BUILDING.md](BUILDING.md). |
 | Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
 | Statistics overlay (MangoHUD, Linux) | off | `overlay = mangohud`, `KZ_MANGOHUD=1` |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |
