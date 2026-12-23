@@ -209,6 +209,14 @@ private:
         for (int i = 0; i < 4; i++) out.push_back((uint8_t)(color >> 8 * i));
     }
 
+    /* A copy of `material` that draws `picture`. */
+    uint32_t with_picture(uint32_t material, uint32_t picture)
+    {
+        FlashBytes m = body(material);
+        put(m, 32, picture);
+        return clone(material, m);
+    }
+
     /* A material that draws flare `id` solid: a copy of the M82 flash's `material` and of its 512x512 texture.
      * ASSUMPTION: gain and opacity are matched by eye to the PS2 game's brightness. */
     uint32_t solid(uint32_t material, uint32_t id, const double (&gain)[3], int opacity)
@@ -369,13 +377,14 @@ private:
     {
         /* The M82. The PS2 game draws the six flames and the end cap of the rifle flare as they are, equally strong from
          * every side, and a wide faint glow over them and the gun, which lights the gun up. The HD game has that glow on its
-         * chain gun. The material of the HD M82's flash draws the flames that way too. */
+         * chain gun. The material of the HD M82's flash blends like the PS2's; it gets the flare's picture, which is
+         * the PS2's too. */
         const uint32_t FLASH1 = 47045984, FLASH2 = 47047972, SMOKE = 31963590;
         const uint32_t hd[4] = { 26253656, 26253612, 26253568, 26253524 };       /* the HD M82's flash, one mesh a frame */
         const double steady[3] = { 0.88, 0.90, 0.88 };
         const uint32_t gun1 = solid(word(body(hd[2]), 68), FLASH1, steady, 2), gun2 = solid(word(body(hd[3]), 68), FLASH2, steady, 2);
-        const uint32_t dim = star(hd[0], 31963634, solid(word(body(hd[0]), 68), FLASH1, { 1, 1, 1 }, 3), 31968518);
-        const uint32_t full = star(hd[1], 31963612, solid(word(body(hd[1]), 68), FLASH2, { 1, 1, 1 }, 3), 31968496);
+        const uint32_t dim = star(hd[0], 31963634, with_picture(word(body(hd[0]), 68), FLASH1), 31968518);
+        const uint32_t full = star(hd[1], 31963612, with_picture(word(body(hd[1]), 68), FLASH2), 31968496);
         FlashBytes haze = body(word(body(SMOKE), 68));   /* the smoke's picture and blending, with that material's shaders */
         const FlashBytes plain = body(word(body(hd[0]), 68));
         for (int at : { 56, 100, 104 }) put(haze, at, word(plain, at));
