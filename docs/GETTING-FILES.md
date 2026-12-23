@@ -38,7 +38,7 @@ gives it to your RPCS3 (or the disc route's) on its input, and RPCS3 decrypts a 
 `work/prep/data_ps3.psarc`, checked by SHA-256. The key is written to no file, log or command line. Measured on
 2026-12-11 on Linux with the US disc package and RPCS3 0.0.43-20284: the key came 2 s after the start, the whole step
 took 22 s, the archive matched, and no file in `work` held the key. On Windows the install step runs RPCS3 in a hidden console and
-gives it the key on its input the same way; this is checked only under Wine with a stand-in RPCS3 so far ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
+gives it the key on its input the same way; first checked under Wine with a stand-in RPCS3, then run on a real Windows on 2026-12-23 with the US disc's image and the official RPCS3 ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Store copies (licence type 2, with the `.rap`) and the European disc (its
 archive is not encrypted) do not need it.
 
 **From your RPCS3.** `tools/install.sh`, the release folders' `Project Vekta.exe` and `./project-vekta` (with no question), `scripts\run.cmd` and
@@ -115,9 +115,10 @@ anything). Accepted, each with what happens to it:
 
 A copy on a removable drive or a mounted disc image is copied into `work/prep/copy` first (a stick pulled out or an
 image unmounted during the build would stop it). A still-encrypted disc image (its `PARAM.SFO` does not start as a
-`PARAM.SFO` does, or its `EBOOT.BIN` does not start with `SCE`) is refused with a sentence saying so; this detection is a design, not
-yet checked on a real image (2026-12-17). The Store package route has not yet been run with a real Store package and
-the real RPCS3 (2026-12-17). Anything else gets one sentence: what was found there, and what to point at instead.
+`PARAM.SFO` does, or its `EBOOT.BIN` does not start with `SCE`) is refused with a sentence saying so; checked on 2026-12-23 with an image
+encrypted again from a decrypted one, not yet with an original encrypted image. The Store package route was run on
+Windows with the European Store package, its `.rap` and the official RPCS3 (2026-12-23); the US Store package is not
+yet tried. Anything else gets one sentence: what was found there, and what to point at instead.
 
 ## Checking them
 

@@ -82,7 +82,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_PGO_DUMP` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_POKE` | [main.cpp](../../port/kz1hd/main.cpp) | [testing.md](testing.md), [trophies.md](trophies.md) |
 | `KZ_POST_LOG` | [native_ppu/post.cpp](../../port/kz1hd/native_ppu/post.cpp) | [testing.md](testing.md), [wws-jm-post.md](wws-jm-post.md) |
-| `KZ_POST_QUEUE` | [native_ppu/post_queue.cpp](../../port/kz1hd/native_ppu/post_queue.cpp) | [wws-jm-post.md](wws-jm-post.md) |
+| `KZ_POST_QUEUE` | [native_ppu/post_queue.cpp](../../port/kz1hd/native_ppu/post_queue.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_PROF` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md), [tooling.md](tooling.md) |
 | `KZ_PROF_STACK` | [prof.cpp](../../port/kz1hd/prof.cpp) | [measuring.md](measuring.md), [performance.md](performance.md), [port-journal.md](port-journal.md), [testing.md](testing.md) |
 | `KZ_PROF_TRIGGER` | [prof.cpp](../../port/kz1hd/prof.cpp) | [testing.md](testing.md) |

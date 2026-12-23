@@ -89,9 +89,10 @@ beside the builds ([docs/dev/deps-mirror.md](docs/dev/deps-mirror.md)). Releases
 `deps-ffmpeg-n9.0.2-57-gd838f9f9ae`.
 
 RPCS3: the official RPCS3 build 0.0.43-20640 (<https://github.com/RPCS3/rpcs3>, GPL-2.0) is not in this repository
-nor in any release, and no RPCS3 code is used here. Only when the player chooses the game straight from the disc
-(`--disc`, `tools/release/rpcs3_disc.py`), it is downloaded from RPCS3's own GitHub releases on the player's PC,
-checked by SHA-256, and run as a separate program to install the player's package and decrypt its EBOOT.
+nor in any release, and no RPCS3 code is used here. Only when the player's copy is not in an RPCS3 of theirs (a disc
+copy, a `.pkg`, an `.iso`, a game folder copied from a PS3; `tools/release/rpcs3_disc.py`), it is downloaded from
+RPCS3's own GitHub releases on the player's PC, checked by SHA-256, and run as a separate program to install the
+player's package and decrypt its EBOOT and, where it is encrypted, its data archive.
 
 7-Zip: 7-Zip's `7zr.exe` 26.00 (<https://www.7-zip.org>, Igor Pavlov, GNU LGPL) is not in this repository nor in any
 release. Only on Windows, when the RPCS3 download above can be unpacked neither by Windows nor by a 7-Zip the player

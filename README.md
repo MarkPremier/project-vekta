@@ -115,9 +115,9 @@ Every step, with what you see at each: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## What goes online and where your data goes
 
-Nothing, unless you choose it: the port starts no connection of its own. The three you can choose, the NVIDIA DLSS
-download, the official RPCS3 when your copy needs it (named before you press Install) and the new-version check (off
-by default), and where
+Nothing, unless you choose it: the port starts no connection of its own. The four you can choose, the NVIDIA DLSS
+download, the official RPCS3 when your copy needs it (named before you press Install), one request to see that GitHub
+answers before such a download, and the new-version check (off by default), and where
 saves, settings and logs are kept:
 [docs/PRIVACY.md](docs/PRIVACY.md).
 

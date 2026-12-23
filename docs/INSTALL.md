@@ -74,8 +74,11 @@ encrypted file: for the Killzone Trilogy disc's data archive, the install hands 
 starts ([GETTING-FILES.md](GETTING-FILES.md)). Nothing is written into the game's or RPCS3's folders.
 
 Your PC: Windows x64 or Linux x64, a CPU with AVX2, and a Vulkan graphics card and driver
-([requirements.md](requirements.md)). Beside the 4 GB of game files, keep free about 2.4 GB on Windows (3.2 GB
-more where Windows cannot make links, so the setup asks for 5.8 GB) or about 1.9 GB on Linux.
+([requirements.md](requirements.md)). Beside the 4 GB of game files, keep free from about 6 GB (a game installed
+in your RPCS3) to about 10 GB (the Killzone Trilogy disc's package, which is installed first) in the port's folder,
+and more when your copy is on a disc or a removable drive and is copied in first: the build takes about 3 GB and the
+decrypted copy of the game's archive another 3 GB. The install shows the exact figure for your copy before it writes
+anything ([requirements.md](requirements.md) has the sums).
 
 Download from the [releases page](https://github.com/gustavomorinaga/project-vekta/releases). `SHA256SUMS` lists
 each file's SHA-256 (up to 0.7.0 each file also had a `.sha256` beside it). From 0.7.0 on, each file also has a

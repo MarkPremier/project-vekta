@@ -41,8 +41,9 @@ options and exit codes in [BUILDING.md](../BUILDING.md), "Starting from a launch
   launchers offer it on Linux.
 - **`recomplauncher.json`** at the top of both folders (`tools/release/recomplauncher.py`, from
   `installer/recomplauncher.json`): the same contract in RecompLauncher's format 1. Its inputs are the game (one
-  required box: the installed folder, the disc's folder or its package, which `launch.py` sends the `--disc` way;
-  a required game input is what RecompLauncher counts as Easy Setup) and the optional decrypted EBOOT.
+  required box: a folder, a `.pkg` or an `.iso`, which `launch.py` passes to `firstrun.py --copy`, where
+  `tools/release/intake.py` names the copy and its route; a required game input is what RecompLauncher counts as Easy Setup) and the optional `.rap`
+  licence of a PlayStation Store package.
 - **How it was started:** the launcher tells the game `KZ_STARTED_BY` (the game's log has it as
   `[kz-sys] started-by:`, and the support package and the bug form take it from there): `recomplauncher` when
   `RECOMPLAUNCHER` or any `RECOMPLAUNCHER_*` variable is set (RecompLauncher sets `RECOMPLAUNCHER=1`,
