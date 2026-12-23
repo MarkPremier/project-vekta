@@ -154,6 +154,19 @@ int main(int, char** argv)
         EXPECT(what == "the entry is missing", "the spark patch refuses an archive without its file");
         fclose(f);
     }
+    {   /* fields of a piece known by its hash; the piece is made up */
+        const FlashBytes piece = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 };
+        const char* sha = "8a851ff82ee7048ad09ec3847f1ddf44944104d2cbd17ef4e3db22c6785a0d45";
+        EXPECT(flash_with_fields(piece, sha, { { 0, 21, 1, 1 }, { 1, 8, 5, 0xFF } }) ==
+               FlashBytes({ 0x00, 0x21, 0x02, 0x03, 0x04, 0x05, 0x1F, 0x07 }), "only the named bits change");
+        EXPECT(flash_with_fields(piece, sha, { { 1, 0, 32, 0xA1B2C3D4 } }) ==
+               FlashBytes({ 0x00, 0x01, 0x02, 0x03, 0xA1, 0xB2, 0xC3, 0xD4 }), "a field can be a whole word");
+        for (auto to : { flash_facing_ps2, flash_normal_as_is }) {
+            std::string what;
+            try { to(FlashBytes(16)); } catch (const std::exception& x) { what = x.what(); }
+            EXPECT(what == "unexpected content", "an instruction with another hash is refused");
+        }
+    }
     FILE* f = fopen(path.c_str(), "rb");
     FlashBytes now(original.size() + 1);
     now.resize(fread(now.data(), 1, now.size(), f));

@@ -5,16 +5,20 @@
  */
 #ifndef KZ_IMPACT_PATCHES_H
 #define KZ_IMPACT_PATCHES_H
-#include "flash_archive.h"
+#include "flash_fields.h"
 
 static inline void kz_impact_patches(FlashArchive& a, FILE* f)
 {
-    /* an entry is a name, a particle effect, a sound and a mark: "Bullet", none -> 22865094 (as MetalSoft has), the sound */
-    a.patch(f, "custom.materialeffects.core", {
-        { 23412, { 0x00, 0x00, 0x00, 0x25, 0x00, 0x00, 0x00, 0x00, 0x01, 0x50, 0xfb, 0x3c },
-                 { 0x00, 0x00, 0x00, 0x25, 0x01, 0x5c, 0xe4, 0xc6, 0x01, 0x50, 0xfb, 0x3c } },
-        { 23428, { 0x00, 0x00, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x00, 0x01, 0x50, 0xfb, 0x3c },
-                 { 0x00, 0x00, 0x00, 0x2a, 0x01, 0x5c, 0xe4, 0xc6, 0x01, 0x50, 0xfb, 0x3c } },
-    });
+    /* An entry is four-byte numbers: a name, a particle effect, a sound and a mark. The effect, none here, becomes the
+     * one MetalSoft has. */
+    const char* core = "custom.materialeffects.core";
+    struct Entry { uint64_t at; const char* sha256; };
+    std::vector<FlashArchive::Patch> p;
+    for (const Entry& e : { Entry{ 23412, "d477bbd0e189652cef589718196d5ebaa6345c89a55f8ac6dbf7c5164feba1c8" },     /* bullet */
+                            Entry{ 23428, "a4551629d3faba6ad2ae40540687be70813ed3d892d2c7bf03ac0192203b4945" } }) { /* heavy bullet */
+        const FlashBytes was = a.part(f, core, e.at, 12);
+        p.push_back({ e.at, was, flash_with_fields(was, e.sha256, { { 1, 0, 32, 22865094 } }) });
+    }
+    a.patch(f, core, p);
 }
 #endif

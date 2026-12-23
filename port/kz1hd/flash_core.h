@@ -10,8 +10,7 @@
 #define KZ_FLASH_CORE_H
 #include <map>
 #include <set>
-#include "eboot_check.h"   /* kz_sha256 */
-#include "flash_archive.h"
+#include "flash_fields.h"
 
 class FlashCore {
 public:
@@ -284,22 +283,16 @@ private:
     {
         std::map<uint32_t, uint32_t> now;
         for (uint32_t id : { FLASH_VS, SMOKE_VS }) {
-            struct Step { size_t at; uint8_t was[16], is[16]; };
-            static const Step steps[] = {
-                /* MUL r1.xyz, r1.x, r2 -> MUL r1.xyz, c.y, r2 */
-                { 17, { 0x00, 0x00, 0x9c, 0x6c, 0x00, 0x80, 0x00, 0x00, 0x02, 0x86, 0x02, 0x43, 0x60, 0x41, 0xdf, 0xfc },
-                      { 0x00, 0x00, 0x9c, 0x6c, 0x00, 0x9d, 0x20, 0x2a, 0x81, 0x86, 0x02, 0x43, 0x60, 0x41, 0xdf, 0xfc } },
-                /* MAD o1.x, r1.x, c.x, c.x -> MUL o1.x, |r1.x|, c.y */
-                { 20, { 0x40, 0x1f, 0x9c, 0x6c, 0x01, 0x1d, 0x20, 0x00, 0x02, 0x80, 0x00, 0xc0, 0x00, 0x61, 0x1f, 0x85 },
-                      { 0x40, 0x3f, 0x9c, 0x6c, 0x00, 0x9d, 0x20, 0x00, 0x02, 0x95, 0x40, 0xc0, 0x00, 0x61, 0x1f, 0x85 } },
-            };
             FlashBytes v = body(id);
             const size_t c = 40 + 760, code = 40 + 848;
             flash_require(v.size() >= code + 21 * 16 && real(v, c) == 0.5f && real(v, c + 4) == 1.0f, "unexpected flash shader");
-            for (const Step& s : steps) {
-                flash_require(!memcmp(&v[code + 16 * s.at], s.was, 16), "unexpected flash shader");
-                memcpy(&v[code + 16 * s.at], s.is, 16);
-            }
+            auto change = [&](size_t step, FlashBytes (*to)(const FlashBytes&)) {
+                const auto at = v.begin() + code + 16 * step;
+                const FlashBytes is = to(FlashBytes(at, at + 16));
+                std::copy(is.begin(), is.end(), at);
+            };
+            change(17, flash_normal_as_is);
+            change(20, flash_facing_ps2);
             now[id] = clone(id, v);
         }
         std::set<uint32_t> materials;

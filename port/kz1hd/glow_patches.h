@@ -15,7 +15,7 @@
  */
 #ifndef KZ_GLOW_PATCHES_H
 #define KZ_GLOW_PATCHES_H
-#include "flash_archive.h"
+#include "flash_fields.h"
 
 static inline void kz_glow_patches(FlashArchive& a, FILE* f)
 {
@@ -67,18 +67,18 @@ static inline void kz_glow_patches(FlashArchive& a, FILE* f)
         { "level.superlevel.core", 2748124, 4, 225 },
         { "level.superlevel.core", 2751036, 4, 225 },
     };
-    const std::vector<uint8_t> hd = { 0x40, 0x1f, 0x9c, 0x6c, 0x01, 0x1d, 0x20, 0x00, 0x02, 0x80, 0x00, 0xc0, 0x00, 0x61, 0x1f, 0x85 };
-    const std::vector<uint8_t> ps2 = { 0x40, 0x3f, 0x9c, 0x6c, 0x00, 0x9d, 0x20, 0x00, 0x02, 0x95, 0x40, 0xc0, 0x00, 0x61, 0x1f, 0x85 };
-    const std::vector<uint8_t> unit = { 0x00, 0x00, 0x9c, 0x6c, 0x00, 0x80, 0x00, 0x00, 0x02, 0x86, 0x02, 0x43, 0x60, 0x41, 0xdf, 0xfc };
-    const std::vector<uint8_t> as_is = { 0x00, 0x00, 0x9c, 0x6c, 0x00, 0x9d, 0x20, 0x2a, 0x81, 0x86, 0x02, 0x43, 0x60, 0x41, 0xdf, 0xfc };
     const size_t n = sizeof shaders / sizeof *shaders;
     for (size_t i = 0; i < n;) {   /* a core's shaders stand together */
         const char* core = shaders[i].core;
         std::vector<FlashArchive::Patch> p;
+        auto change = [&](uint64_t at, FlashBytes (*to)(const FlashBytes&)) {
+            const FlashBytes was = a.part(f, core, at, 16);
+            p.push_back({ at, was, to(was) });
+        };
         for (; i < n && !strcmp(shaders[i].core, core); i++) {
-            p.push_back({ shaders[i].at, hd, ps2 });
+            change(shaders[i].at, flash_facing_ps2);
             if (!strncmp(core, "level.", 6) && strcmp(core, "level.9.alpinevalley.core"))   /* the others have eyes only */
-                p.push_back({ shaders[i].at - 48, unit, as_is });
+                change(shaders[i].at - 48, flash_normal_as_is);
         }
         for (const Mesh& m : meshes) {
             if (strcmp(m.core, core)) continue;
