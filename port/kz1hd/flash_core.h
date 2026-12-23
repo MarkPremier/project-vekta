@@ -211,9 +211,10 @@ private:
 
     /* A material that draws flare `id` solid: a copy of the M82 flash's `material` and of its 512x512 texture.
      * ASSUMPTION: gain and opacity are matched by eye to the PS2 game's brightness. */
-    uint32_t solid(uint32_t material, uint32_t id, const double (&gain)[3], int opacity)
+    uint32_t solid(uint32_t material, uint32_t id, const double (&gain)[3], int opacity, bool with_glow = false)
     {
         std::vector<Pixel> px = flare(id);
+        if (with_glow) glow(px);
         for (Pixel& p : px) {
             p[3] = std::min(255, p[0] * opacity);
             for (int k = 0; k < 3; k++) p[k] = std::min(255, (int)(p[k] * gain[k]));
@@ -345,39 +346,52 @@ private:
 
     /* ---- the weapons ---- */
 
+    /* The PS2 game's glow in front of the M82's flash: the end cap's picture over a large sheet, at half strength in the
+     * middle, a tenth halfway out and nothing at the edge. Those strengths are painted into a free corner of the flare's
+     * picture, right of the end cap. */
+    static void glow(std::vector<Pixel>& px)
+    {
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++) {
+                const double r = std::min(1.0, std::max(fabs(x - 15.5), fabs(y - 15.5)) / 15);
+                const double k = r < 0.5 ? 0.5 - 0.8 * r : 0.2 - 0.2 * r;
+                for (int c = 0; c < 3; c++) px[(96 + y) * 128 + 32 + x][c] = (int)(k * px[(96 + y) * 128 + x][c]);
+            }
+    }
+    /* A frame of the M82's flash like `like`, with the flames and the end cap of the flare mesh `from`. */
+    uint32_t star(uint32_t like, uint32_t from, uint32_t material, bool with_glow)
+    {
+        const FlashBytes old = body(like);
+        std::vector<Vertex> v = panels(body(from), { 0, 1, 2, 3, 4, 5, 8 });
+        if (with_glow)
+            for (int i : { 0, 1, 2, 3 }) {
+                const bool right = i >= 2, up = i == 1 || i == 2;
+                v.push_back(Vertex{ right ? 0.71f : -0.71f, 0.263f, up ? 0.64f : -0.64f, right ? 0.5f : 0.25f, up ? 1.0f : 0.75f });
+            }
+        FlashBytes m = mesh_of(old, v, FlashBytes(old.begin() + 184, old.end()), material, true);
+        set_box(m, v);
+        return clone(like, m);
+    }
+
     void isa_rifle_and_mounted_gun()
     {
-        const uint32_t FLASH1 = 47045984, FLASH2 = 47047972;
-        const double bright[3] = { 1.22, 1.26, 1.22 }, steady[3] = { 0.88, 0.90, 0.88 };
-        const uint32_t hd[4] = { 26253656, 26253612, 26253568, 26253524 };       /* the M82's own flash, one mesh a frame */
-        const uint32_t rifle[4] = { 31963634, 31963612, 0, 31963590 };           /* rifle_flare: flash1, flash2, smoke */
-        uint32_t mat[4], mesh[4] = {};
-        for (int i = 0; i < 4; i++) {
-            const FlashBytes old = body(hd[i]);
-            const uint32_t own = word(old, 68);
-            mat[i] = solid(own, i % 2 ? FLASH2 : FLASH1, i < 2 ? bright : steady, i < 2 ? 3 : 2);
-            if (i == 2) continue;
-            const bool smoke = i == 3;
-            const FlashBytes src = body(rifle[i]);
-            std::vector<Vertex> v = panels(src, { 0, 1, 2, 3, 4, 5, 8 });
-            float base = v[0].y;
-            for (const Vertex& a : v) base = std::min(base, a.y);
-            for (size_t k = 0; k < v.size(); k++) {   /* ASSUMPTION: the size on screen beside the scope */
-                const double s = smoke ? 0.32 : 0.86 * (k >= 24 ? 0.92 : 1);
-                v[k].x = (float)(v[k].x * s);
-                v[k].z = (float)(v[k].z * s);
-                if (!smoke) v[k].y = (float)(base + 1.6 * ((double)v[k].y - base));
-            }
-            FlashBytes m = mesh_of(old, v, FlashBytes(old.begin() + 184, old.end()), smoke ? clone(word(src, 68), body(word(src, 68))) : mat[i], true);   /* the smoke keeps its HD shader */
-            set_box(m, v);
-            mesh[i] = clone(hd[i], m);
-        }
-        const uint32_t dim = mesh[0], full = mesh[1], smoke = mesh[3];
+        /* The M82. The PS2 game draws the six flames and the end cap of the rifle flare as they are, equally strong from
+         * every side, and a wide faint glow in front of them. The material of the HD M82's flash draws that way too. */
+        const uint32_t FLASH1 = 47045984, FLASH2 = 47047972, SMOKE = 31963590;
+        const uint32_t hd[4] = { 26253656, 26253612, 26253568, 26253524 };       /* the HD M82's flash, one mesh a frame */
+        const double steady[3] = { 0.88, 0.90, 0.88 };
+        const uint32_t gun1 = solid(word(body(hd[2]), 68), FLASH1, steady, 2), gun2 = solid(word(body(hd[3]), 68), FLASH2, steady, 2);
+        const uint32_t dim = star(hd[0], 31963634, solid(word(body(hd[0]), 68), FLASH1, { 1, 1, 1 }, 3, true), true);
+        const uint32_t full = star(hd[1], 31963612, solid(word(body(hd[1]), 68), FLASH2, { 1, 1, 1 }, 3, true), true);
+        FlashBytes haze = body(word(body(SMOKE), 68));   /* the smoke's picture and blending, with that material's shaders */
+        const FlashBytes plain = body(word(body(hd[0]), 68));
+        for (int at : { 56, 100, 104 }) put(haze, at, word(plain, at));
+        const uint32_t smoke = star(hd[3], SMOKE, clone(word(body(SMOKE), 68), haze), false);
 
         /* The mounted gun shares its flash with the APC. It gets one of its own. */
         std::map<uint32_t, uint32_t> turret;
-        turret[31973138] = flame(31973138, { 0, 1, 2, 5 }, mat[2], false);
-        turret[31973116] = flame(31973116, { 0, 1, 2, 5 }, mat[3], false);
+        turret[31973138] = flame(31973138, { 0, 1, 2, 5 }, gun1, false);
+        turret[31973116] = flame(31973116, { 0, 1, 2, 5 }, gun2, false);
 
         /* The M82's frames are 30 Hz ones: three of flash, then smoke. */
         const std::vector<uint32_t> own = list(28077082, 4, 52);
