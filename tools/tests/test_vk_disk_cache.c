@@ -4,7 +4,9 @@
  * tools/wine-host-tests.sh. Writes only in its own temporary folder.
  * Since 2113: pipelines.list cleaned at start (a torn tail cut, so nothing appended after it is lost; repeats, other
  * versions and records without their SPIR-V dropped; a clean list left alone) and the SPIR-V files no listed pipeline
- * uses removed after 30 days. */
+ * uses removed after 30 days.
+ * Since 2122: a nested cache folder not yet there is made, parents included, and pipelines.list is written in it
+ * (one mkdir made only the last folder, so every run on a tester's Windows stayed cold); a file in the way fails. */
 #include "rsx_vk_disk_cache.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -178,6 +180,26 @@ int main(int argc, char** argv)
     CHECK(!rsx_vk_pcache_header_ok(h, sizeof h, 0x1002, 0x73BF, uuid));    /* header longer than the file */
     memset(h, 0xFF, sizeof h);
     CHECK(!rsx_vk_pcache_header_ok(h, sizeof h, 0x1002, 0x73BF, uuid));    /* garbage */
+
+    /* (2122) a missing nested folder is made, parents included, and the list is written in it */
+    char nest[600], lst[700], lt[720];
+    snprintf(nest, sizeof nest, "%s/vk/a/b/", dir);
+    CHECK(rsx_vk_mkdirs(nest) == 0);
+    CHECK(rsx_vk_mkdirs(nest) == 0);                       /* already there */
+    snprintf(lst, sizeof lst, "%s/vk/a/b/pipelines.list", dir);
+    snprintf(lt, sizeof lt, "%s.tmp", lst);
+    put(lt, "LIST");
+    CHECK(rsx_vk_replace_file(lt, lst) == 0);
+    f = fopen(lst, "rb");
+    CHECK(f != NULL);
+    if (f) fclose(f);
+#ifdef _WIN32
+    snprintf(nest, sizeof nest, "%s\\vk\\w\\x", dir);   /* Windows separators */
+    CHECK(rsx_vk_mkdirs(nest) == 0);
+#endif
+    snprintf(nest, sizeof nest, "%s/vk/a/b/pipelines.list/c", dir);
+    CHECK(rsx_vk_mkdirs(nest) != 0);                       /* a file in the way */
+    CHECK(rsx_vk_mkdirs("") != 0);
 
     plist_tests(dir);
 

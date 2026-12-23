@@ -79,6 +79,10 @@ program and folder that build it. Until a release that calls itself playable
   ([docs/dev/wws-jm-post.md](docs/dev/wws-jm-post.md)).
 
 ### Fixed
+- The shader and pipeline caches now make their folder with every missing folder above it (patch 2122). A
+  `PS3RECOMP_VK_CACHE` naming a nested folder that did not exist yet was never made, so nothing was saved and every
+  run started with cold caches (seen on Windows: `pipeline list: could not rewrite ...`). A folder that cannot be made
+  is now named once in `play.log`, with the reason.
 - The game's own heap no longer grows by about 0.4 MiB each time a level is left for the menus. The game never
   freed a font's kerning lists when it unloaded the font (the PS3 game has the same leak), and the menus' fonts are
   loaded again after every level. Six Level 1 enter and quit cycles now end at the same heap size as the first
