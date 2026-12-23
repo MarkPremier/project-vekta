@@ -27,6 +27,10 @@ static inline void flash_require(bool ok, const char* what) { if (!ok) throw std
 static inline uint64_t flash_be(const uint8_t* p, int n) { uint64_t v = 0; while (n--) v = v << 8 | *p++; return v; }
 static inline void flash_put(uint8_t* p, uint64_t v, int n) { while (n--) { p[n] = (uint8_t)v; v >>= 8; } }
 
+/* One axis of a normal as a static mesh of the PS2 game has it: five bits, cut towards zero, that its vertex program
+ * reads as n * 8 / 124 - 1. So 1 is 0.94, 0 is -0.03 and -1 stays. */
+static inline float flash_ps2_normal(float n) { return (float)((15 + (int)(15 * n)) * 8 / 124.0 - 1); }
+
 class FlashArchive {
 public:
     uint64_t size = 0;
@@ -80,6 +84,26 @@ public:
             const size_t at = b * BLOCK, n = std::min<size_t>(BLOCK, data.size() - at);
             store(&data[at], n, &header[sizes() + 2 * (first + b)]);
         }
+    }
+
+    /* n bytes at `at` of an entry that is not changed yet. */
+    FlashBytes part(FILE* f, const std::string& name, uint64_t at, size_t n)
+    {
+        const uint32_t hit = find(name);
+        const uint64_t length = flash_be(row(hit) + 20, 5);
+        const uint32_t first = (uint32_t)flash_be(row(hit) + 16, 4);
+        uint64_t from = flash_be(row(hit) + 25, 5) - shift;
+        flash_require(at + n <= length, "a part past the end");
+        FlashBytes out;
+        for (uint64_t b = 0; b * BLOCK < at + n; b++) {
+            const size_t size = stored(&header.at(sizes() + 2 * (first + b)));
+            if ((b + 1) * BLOCK > at) {
+                const FlashBytes data = block(f, from, size, std::min<uint64_t>(BLOCK, length - b * BLOCK));
+                out.insert(out.end(), data.begin() + (at > b * BLOCK ? at - b * BLOCK : 0), data.begin() + std::min<uint64_t>(data.size(), at + n - b * BLOCK));
+            }
+            from += size;
+        }
+        return out;
     }
 
     /* Changes a few bytes: only their blocks are unpacked, the entry's others still come from the file. */

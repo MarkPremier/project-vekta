@@ -118,6 +118,9 @@ int main(int, char** argv)
         FILE* f = fopen(path.c_str(), "rb");
         FlashArchive a;
         a.open(f);
+        for (size_t p : { (size_t)0, (size_t)65530, (size_t)199000 })
+            EXPECT(a.part(f, "first.bin", p, 1000) == FlashBytes(e[1].begin() + p, e[1].begin() + p + 1000), "a part of an entry");
+        EXPECT(a.part(f, "first.bin", 65000, 70000) == FlashBytes(e[1].begin() + 65000, e[1].begin() + 135000), "a part over three blocks");
         a.patch(f, "first.bin", { change(1, 70000), change(1, 199999) });
         a.patch(f, "last.bin", { change(3, 300000) });
         a.edit(f, "allweapons.default.core", [&](FlashBytes& b) { b = want[2]; });
@@ -141,6 +144,8 @@ int main(int, char** argv)
         EXPECT(refused({ 5, { (uint8_t)(e[1][5] ^ 1) }, { 0 } }) == "unexpected content", "a patch on other content is refused");
         EXPECT(refused({ 200000, { 0 }, { 0 } }) == "a patch does not fit", "a patch past the end is refused");
         EXPECT(refused({ 65535, { 0, 0 }, { 0, 0 } }) == "a patch does not fit", "a patch across blocks is refused");
+        EXPECT(flash_ps2_normal(-1) == -1 && flash_ps2_normal(1) == (float)(116 / 124.0) && flash_ps2_normal(0) == (float)(-4 / 124.0) &&
+               flash_ps2_normal(-0.56354f) == (float)(-68 / 124.0), "normals as the PS2 stores them");
         std::string what;
         try { kz_glow_patches(a, f); } catch (const std::exception& x) { what = x.what(); }
         EXPECT(what == "the entry is missing", "the glow patches refuse an archive without their files");

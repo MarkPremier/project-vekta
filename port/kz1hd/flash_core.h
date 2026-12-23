@@ -328,7 +328,7 @@ private:
             if (!stride || index + 8 > end) break;   /* no mesh, or none of a flash */
             if (format == 193 && materials.count(material)) {
                 for (size_t v = p + 16; v < index; v += stride)
-                    for (size_t at : { v + 12, v + 16, v + 20 }) put(d, at, (float)((15 + (int)(15 * real(d, at))) * 8 / 124.0 - 1));
+                    for (size_t at : { v + 12, v + 16, v + 20 }) put(d, at, flash_ps2_normal(real(d, at)));
                 n++;
             }
             p = index + 8 + 2 * (size_t)word(d, index) + 16;
