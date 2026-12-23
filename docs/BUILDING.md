@@ -168,6 +168,9 @@ A window opens; `KZ_FULLSCREEN=1` starts borderless. Keyboard and mouse, control
 files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are described in
 [FEATURES.md](FEATURES.md). The log goes to `work/play.log`.
 
+**Options > PC > Effects Style** sets the three options below together, to PS3 Style or PS2 Style, and shows Custom when
+they differ. Foliage follows at once, the other two from the next start. It has no key of its own in `kz1hd_pc.ini`.
+
 **Options > PC > Foliage** defaults to PS3 Style. PS2 Style samples the full-size texture for cut-outs with a strict
 alpha test, so distant bushes keep their leaves, at the cost of a little more shimmer in motion. It applies at once
 and is saved as `foliage = ps3` or `ps2`.
