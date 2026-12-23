@@ -203,3 +203,5 @@
 0009-tests-v0.20.0-s-new-host-tests-follow-the-port-s-patc.patch
 3049-ppu_lifter-lean-drain-leaves-out-the-trampoline-chec.patch
 2122-Vulkan-the-disk-caches-folder-is-made-with-every-mis.patch
+3050-lv2-PS3_USLEEP_NAP-1-again-beside-PS3_USLEEP_WAIT_US.patch
+3051-lv2-PS3_USLEEP_NAP-on-by-default-on-Windows-PS3_USLE.patch

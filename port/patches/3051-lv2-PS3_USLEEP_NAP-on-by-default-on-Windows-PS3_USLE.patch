@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gustavo Morinaga <me@gustavomorinaga.dev>
+Date: Wed, 23 Dec 2026 04:20:11 -0300
+Subject: [PATCH] lv2: PS3_USLEEP_NAP on by default on Windows,
+ PS3_USLEEP_WAIT_US gone
+
+Patch 3050 put the port's sub-millisecond nap (PS3_USLEEP_NAP) beside
+upstream ps3recomp v0.20.0's PS3_USLEEP_WAIT_US (#628, by MaChInEgUn3),
+both off, so one Windows build could measure both (plan item OT4). Only
+one was to stay.
+
+Measured on Windows 11 (RTX 3070 Ti, driver 596.21, 2026-12-23,
+fps_limit=144, Courtyard, 11 runs of 180 s, PresentMon from 110 s):
+
+- wait: 159545 sleeps waited, 156796 of them (98 %) woke over 100 us
+  past their deadline, about 212 us each: a 0.5 to 1 ms sleep runs 20 to
+  40 % longer than the game asked. p99 7.1 / 7.8 ms.
+- nap: 114069 sleeps napped, 458 late (0.4 %), about 49 us each. The
+  MultiStream thread went from 90 to 45 % of a core; fps the same (141.8
+  against 141.5); p99 8.3 / 8.1 ms against 9.6 / 9.6 with neither.
+
+The nap keeps the sleep's deadline, and the game's timing with it; the
+wait does not. So the wait goes and the nap stays, now on by default:
+
+- runtime/syscalls/sys_timer.c: upstream's PS3_USLEEP_WAIT_US path is
+  removed, and with it patch 3050's "[usleep] waits" count; a sub-ms sleep
+  is the spin to the QPC deadline again, with the nap in front of it.
+- PS3_USLEEP_NAP: unset means on; PS3_USLEEP_NAP=0 (or empty) spins the
+  whole sleep, as before 3050. The decision is usleep_nap_wanted() in
+  usleep_nap.h, plain C, so a host test drives it. The start line
+  ("[usleep] sub-ms sleeps nap on a high-resolution timer, then spin the
+  rest") and the once-a-minute "[usleep] naps" line are unchanged but for
+  the switch named at the end of the first.
+
+Windows only, as before: on Linux and macOS a usleep is a nanosleep and
+none of this is compiled. Upstream's own PS3_USLEEP_WAIT_US code is
+removed, not changed; no upstream test reads it. No GPL code; the
+behaviour is the port's own (patch 3041).
+---
+ runtime/syscalls/sys_timer.c  | 67 ++++++-----------------------------
+ runtime/syscalls/usleep_nap.h |  9 +++++
+ 2 files changed, 19 insertions(+), 57 deletions(-)
+
+diff --git a/runtime/syscalls/sys_timer.c b/runtime/syscalls/sys_timer.c
+index f772c05..72e96e9 100644
+--- a/runtime/syscalls/sys_timer.c
++++ b/runtime/syscalls/sys_timer.c
+@@ -176,10 +176,11 @@ static void write_be64(uint32_t addr, uint64_t val)
+  * r3 = microseconds
+  * -----------------------------------------------------------------------*/
+ #ifdef _WIN32
+-/* PS3_USLEEP_NAP=1 (default 0, as before): a sub-millisecond sleep naps on a
+- * high-resolution timer while a nap fits before its deadline, and spins only
+- * the rest (usleep_nap.h). "[usleep] naps" once a minute: the sleeps that
+- * napped, the time napped and spun, and the sleeps a nap made late. */
++/* PS3_USLEEP_NAP (default on; PS3_USLEEP_NAP=0 spins the whole sleep, as
++ * before): a sub-millisecond sleep naps on a high-resolution timer while a nap
++ * fits before its deadline, and spins only the rest (usleep_nap.h). "[usleep]
++ * naps" once a minute: the sleeps that napped, the time napped and spun, and
++ * the sleeps a nap made late. */
+ #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+ #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+ #endif
+@@ -188,8 +189,8 @@ static int usleep_nap_on(void)
+     static int on = -1;
+     if (on < 0) {
+         const char* e = getenv("PS3_USLEEP_NAP");
+-        on = e && atoi(e) > 0;
+-        if (on) { fprintf(stderr, "[usleep] sub-ms sleeps nap on a high-resolution timer, then spin the rest (PS3_USLEEP_NAP=1)\n"); fflush(stderr); }
++        on = usleep_nap_wanted(e);
++        if (on) { fprintf(stderr, "[usleep] sub-ms sleeps nap on a high-resolution timer, then spin the rest (PS3_USLEEP_NAP=0 spins)\n"); fflush(stderr); }
+     }
+     return on;
+ }
+@@ -236,24 +237,6 @@ static void usleep_nap_until(int64_t qpc_start, int64_t qpc_deadline)
+ }
+ #endif
+ 
+-#ifdef _WIN32
+-/* PS3_USLEEP_WAIT_US's counts, as "[usleep] naps" gives PS3_USLEEP_NAP's: the sleeps that waited on the timer and
+- * those that woke over 100 us past their deadline, with the time late in all. */
+-static volatile LONG64 s_wait_n, s_wait_late, s_wait_late_us, s_wait_say_at;
+-static void usleep_wait_note(const LARGE_INTEGER* w0, const LARGE_INTEGER* w1, uint64_t usec)
+-{
+-    const LONG64 took_us = (LONG64)((double)(w1->QuadPart - w0->QuadPart) * 1e6 / (double)s_qpc_freq.QuadPart);
+-    InterlockedIncrement64(&s_wait_n);
+-    if (took_us > (LONG64)usec + 100) { InterlockedIncrement64(&s_wait_late); InterlockedExchangeAdd64(&s_wait_late_us, took_us - (LONG64)usec); }
+-    const LONG64 now_s = (LONG64)(w1->QuadPart / s_qpc_freq.QuadPart), at = s_wait_say_at;
+-    if (now_s >= at && InterlockedCompareExchange64(&s_wait_say_at, now_s + 60, at) == at && at) {
+-        fprintf(stderr, "[usleep] waits: %lld sleeps waited on the timer; %lld over 100 us late, by %lld us in all\n",
+-                (long long)s_wait_n, (long long)s_wait_late, (long long)s_wait_late_us);
+-        fflush(stderr);
+-    }
+-}
+-#endif
+-
+ /* PS3_POLLTOP's real time per site: the sleep below is timed and charged to
+  * the site this call came from. */
+ static unsigned long long s_pt_real_us[128];
+@@ -391,39 +374,9 @@ int64_t sys_timer_usleep(ppu_context* ctx)
+          * Busy-wait to a precise QPC deadline, yielding inside the spin
+          * (SwitchToThread) so a sibling host thread the guest may be waiting on
+          * still gets the core. Mirrors RPCS3's "Usleep Only" TSC busy-tail.
+-         *
+-         * PS3_USLEEP_WAIT_US=<n> (default 0, off): a sub-millisecond sleep of
+-         * at least n us waits on a high-resolution waitable timer instead. The
+-         * spin keeps a logical processor busy for the whole sleep, and a
+-         * thread that polls with ~800 us sleeps (GoW:A's EdgeWatchdog) holds
+-         * one all the time; such a poller only needs to wake roughly on time. */
+-        static int s_wait_us = -1;
+-        if (s_wait_us < 0) {
+-            const char* e = getenv("PS3_USLEEP_WAIT_US"); s_wait_us = e ? atoi(e) : 0;
+-            if (s_wait_us > 0) { fprintf(stderr, "[usleep] sleeps of %d us to 1 ms wait on a high-resolution timer (PS3_USLEEP_WAIT_US)\n", s_wait_us); fflush(stderr); }
+-        }
+-        if (s_wait_us > 0 && usec >= (uint64_t)s_wait_us) {
+-#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+-#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+-#endif
+-            static __declspec(thread) HANDLE t_timer;
+-            if (!t_timer)
+-                t_timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+-                                                 TIMER_ALL_ACCESS);
+-            if (t_timer) {
+-                LARGE_INTEGER due;
+-                due.QuadPart = -((LONGLONG)usec * 10);
+-                ensure_qpc_init();
+-                LARGE_INTEGER w0, w1;
+-                QueryPerformanceCounter(&w0);
+-                if (SetWaitableTimer(t_timer, &due, 0, NULL, NULL, FALSE)) {
+-                    WaitForSingleObject(t_timer, INFINITE);
+-                    QueryPerformanceCounter(&w1);
+-                    usleep_wait_note(&w0, &w1, usec);   /* "[usleep] waits" once a minute, for the A/B with PS3_USLEEP_NAP */
+-                    return CELL_OK;
+-                }
+-            }
+-        }
++         * PS3_USLEEP_NAP (on by default) naps through most of a long enough
++         * sleep first and keeps its deadline; upstream's PS3_USLEEP_WAIT_US,
++         * which waited the whole sleep on the timer, is gone (patch 3051). */
+         ensure_qpc_init();
+         LARGE_INTEGER qpc_start, qpc_now;
+         QueryPerformanceCounter(&qpc_start);
+diff --git a/runtime/syscalls/usleep_nap.h b/runtime/syscalls/usleep_nap.h
+index ed393bd..1d2f2db 100644
+--- a/runtime/syscalls/usleep_nap.h
++++ b/runtime/syscalls/usleep_nap.h
+@@ -35,6 +35,15 @@
+ #ifndef PS3RECOMP_USLEEP_NAP_H
+ #define PS3RECOMP_USLEEP_NAP_H
+ 
++#include <stdlib.h>   /* atoi */
++
++/* PS3_USLEEP_NAP's value (NULL: unset). On unless set to 0 (or anything atoi
++ * reads as 0 or less): the nap keeps a sleep's deadline, so it is the default. */
++static inline int usleep_nap_wanted(const char* e)
++{
++    return !e || atoi(e) > 0;
++}
++
+ #define USLEEP_NAP_GUESS_US  500.0   /* a nap's length before one is timed */
+ #define USLEEP_NAP_MARGIN_US 50.0    /* left over the longest nap for one to be taken */
+ 

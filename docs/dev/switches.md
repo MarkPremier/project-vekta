@@ -5,7 +5,7 @@ hand (`python3 tools/switches.py` rewrites it, a host test runs it with `--check
 default are written where it is read (the second column); the third names the docs that explain it. Not listed:
 names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp reads without a patch of ours.
 
-253 switches: 110 read in `port/kz1hd/`, 148 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 69 named in no doc.
+256 switches: 111 read in `port/kz1hd/`, 150 added by patches to ps3recomp (by patch number, [patch-numbers.md](patch-numbers.md)); 70 named in no doc.
 
 | Switch | Read in | Docs |
 |---|---|---|
@@ -40,6 +40,7 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `KZ_FLIP_PHASE_US` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FLIP_PLAY_HZ` | [pcoptions.cpp](../../port/kz1hd/pcoptions.cpp) | [port-journal.md](port-journal.md) |
 | `KZ_FONT_LEAK_FIX` | [native_ppu/font.cpp](../../port/kz1hd/native_ppu/font.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
+| `KZ_FRAME_CLOCK_WAIT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `KZ_FRAME_WAIT_SPIN` | [native_ppu/clock.cpp](../../port/kz1hd/native_ppu/clock.cpp) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [performance.md](performance.md) |
 | `KZ_GLOW` | [native/jm.c](../../port/kz1hd/native/jm.c) | [wws-jm-post.md](wws-jm-post.md) |
 | `KZ_GLYPHS` | [glyphs.cpp](../../port/kz1hd/glyphs.cpp) | [port-journal.md](port-journal.md) |
@@ -229,6 +230,8 @@ names built at run time (`PAD_SCRIPT_1`..`_3`), and what the pinned ps3recomp re
 | `PS3_TRACE_MIN_US` | patch 3004 | [patch-numbers.md](patch-numbers.md) |
 | `PS3_TROPHY_TRP` | patch 5001 |  |
 | `PS3_USLEEP_MAX_US` | patch 3002 | [patch-numbers.md](patch-numbers.md), [port-journal.md](port-journal.md) |
+| `PS3_USLEEP_NAP` | patch 3050 | [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md) |
+| `PS3_USLEEP_WAIT_US` | patch 3050 | [ps3recomp-v020-migration.md](ps3recomp-v020-migration.md) |
 | `PS3_VFS_ROOT` | [main.cpp](../../port/kz1hd/main.cpp) |  |
 | `RL_SESSION` | [rl_bridge.cpp](../../port/kz1hd/rl_bridge.cpp) | [PRIVACY.md](../PRIVACY.md), [trophies.md](trophies.md) |
 | `RSX_DAC_LOG` | patch 0002 | [wws-jm-post.md](wws-jm-post.md) |

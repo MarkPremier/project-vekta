@@ -136,3 +136,5 @@ tools/tests/test_cg_skip.sh
 tools/tests/test_guest_heap.sh
 tools/tests/test_frametimes_heap.py
 tools/tests/test_font_kerning.sh
+tools/tests/test_usleep_nap_default.sh
+tools/tests/test_frame_clock_wait.sh
