@@ -701,7 +701,27 @@ int main(int argc, char** argv)
             if (left_out) { printf("skip %s (KZ_CRASH_TEST_SKIP)\n", cases[i].kind); continue; }
         }
         check_crash(&cases[i], 1, s_sigs[i]);
-        if (cases[i].head && strcmp(cases[i].kind, "both") != 0) {
+        if (cases[i].head && strcmp(cases[i].kind, "stack") == 0) {
+            /* A stack overflow faults at whichever instruction first touches the guard page: mostly kz_crash_recurse's
+             * store to pad[0], but when the page's edge falls in the top bytes of a frame it is the push or the stack
+             * protector's store a few bytes before, and frame #0, hashed by its offset, then gives another signature
+             * (gcc 13, -O2: 4 runs in 150 on 2026-12-23; where the stack starts changes from run to run). Two runs
+             * were then compared as equal and failed about one time in twenty. So: up to five runs, and one signature
+             * must come twice. */
+            char sigs[5][16] = { "" };
+            int runs = 1, twice = 0;
+            memcpy(sigs[0], s_sigs[i], sizeof sigs[0]);
+            while (!twice && runs < 5) {
+                check_crash(&cases[i], runs + 1, sigs[runs]);
+                for (int k = 0; k < runs; k++)
+                    if (sigs[k][0] && strcmp(sigs[k], sigs[runs]) == 0) twice = 1;
+                runs++;
+            }
+            char w[128], d[160];
+            snprintf(w, sizeof w, "stack: one signature comes twice in %d runs", runs);
+            snprintf(d, sizeof d, "%s, %s, %s, %s, %s", sigs[0], sigs[1], sigs[2], sigs[3], sigs[4]);
+            check(twice, w, d);
+        } else if (cases[i].head && strcmp(cases[i].kind, "both") != 0) {
             char again[16] = "";
             check_crash(&cases[i], 2, again);
             char w[128], d[160];
