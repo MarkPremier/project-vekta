@@ -47,10 +47,22 @@ def patch_reads():
         if not entry or entry.startswith("#"):
             continue
         num = entry.split("-", 1)[0]
+        added, removed, kept = set(), set(), []
         for line in open(os.path.join(pdir, entry), encoding="utf-8", errors="replace"):
             if line.startswith("+") and not line.startswith("+++"):
-                for name in GETENV.findall(line):
-                    found.setdefault(name, set()).add(num)
+                added.update(GETENV.findall(line))
+                kept.append(line)
+            elif line.startswith("-") and not line.startswith("---"):
+                removed.update(GETENV.findall(line))
+            elif line.startswith(" "):
+                kept.append(line)
+        # a later patch that drops an earlier patch's getenv retires the switch, unless the patched lines still
+        # name it in quotes (another getenv beside it, or a helper such as padv_env_name("PAD_VIRTUAL_FILE", ...))
+        for name in removed - added:
+            if not any('"%s"' % name in line for line in kept):
+                found.pop(name, None)
+        for name in added:
+            found.setdefault(name, set()).add(num)
     return {k: sorted(v) for k, v in found.items()}
 
 

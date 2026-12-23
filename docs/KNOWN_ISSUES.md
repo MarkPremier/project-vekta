@@ -187,6 +187,11 @@ developers are linked.
   a `shader cache:` line. The maintainer ran it under Wine only (2026-11-27); players have run it on real Windows
   since 0.8.0 (#121, #208). 0.8.2 changed when it is saved, after a crash in Intel's driver (#208); that fix is not
   yet confirmed by its reporter.
+- **The first run after an update compiles some shaders again.** A new release that changes how shaders are
+  translated (0.9.0 does, with ps3recomp v0.20.0) makes the old cache's vertex shaders unusable, so the first run
+  after the update shows about one 105 ms hitch when a level starts and a 26 ms wait at boot; the pipelines already
+  seen are kept. Measured on Linux with the cache of the release before (2026-12-23). Keeping vertex shaders across
+  such an update is planned for 0.10.0.
 - **Changing Internal Resolution while playing with NVIDIA DLSS was not run** (2026-11-26; no DLSS on the test
   machine): it takes the path checked with AMD FSR 3.1. Choosing DLSS in a game started without it still needs a
   restart, and its choices say so.
