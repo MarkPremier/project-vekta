@@ -176,6 +176,7 @@ static void ini_save(void)
  *                    HUD Size leaves the crosshair alone)
  *   overlay    = off | mangohud   (MangoHUD's statistics over the game; at the next
  *                                  start: the layer loads with the Vulkan instance)
+ *   foliage    = ps3 | ps2   (ps2: distant leaves keep their full texture; at once)
  *   muzzle_flash = ps3 | ps2   (at the next start: the game loads its flashes once;
  *                              flash_view.h)
  *   eye_lamp_glow = ps3 | ps2  (the glow of the Helghast's eyes, lamps and signs; at the
@@ -222,6 +223,7 @@ static const char* present_mode(const std::string& v);   /* below, with the PC s
 static const struct { const char* key; const char* def; } kVideo[] = {
     { "display", "window" }, { "resolution", "1280x720" }, { "refresh", "0" },
     { "vsync", "on" }, { "fps_limit", "60" }, { "controllers", "merged" }, { "scale", "100" },
+    { "foliage", "ps3" },
     { "muzzle_flash", "ps3" },
     { "eye_lamp_glow", "ps3" },
     { "overlay", "off" }, { "widescreen", "on" }, { "aspect", "auto" }, { "field_of_view", "87" }, { "weapon_fov", "87" },
@@ -261,6 +263,7 @@ int  rsx_vulkan_reflex_available(void);
 int  rsx_vulkan_temporal_built(void);
 int  rsx_vulkan_temporal_active(void);   /* ps3recomp patch 2079 */
 int  rsx_vulkan_mlaa_available(void);    /* ps3recomp patch 2086 */
+void rsx_draw_engine_set_cutout_mip0(int on);   /* ps3recomp patch 2121 */
 void rsx_vulkan_set_motion_blur(int on);
 void rsx_vulkan_set_mlaa(int on);
 void rsx_vulkan_set_glow_strength(int strength256);
@@ -375,6 +378,7 @@ extern "C" void kz_pc_settings_env(void)
         setenv("PS3RECOMP_VK_ASPECT", s_ini["aspect"].c_str(), 0);   /* patch 2068: the frame in that box */
     { const char* fa = getenv("PS3RECOMP_VK_ASPECT");   /* the one the runtime reads, set here or before */
       s_aspect_forced = s_ini["widescreen"] != "off" && fa ? view_aspect_value(fa) : 0.0f; }
+    rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2");
     s_ps2_flash = s_ini["muzzle_flash"] == "ps2";
     s_ps2_glow = s_ini["eye_lamp_glow"] == "ps2";
     kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
@@ -725,15 +729,16 @@ static void set_reflex(ppu_context* c) { attr_log("set_reflex", c); if ((int32_t
  * upscaler at the next start, the rest at once;
  * the screen's rows follow at once). Custom: whatever does not match one.
  * Original is the PS3's: 30 fps, 16:9 with bars, its FOV and weapon FOV, HUD
- * and crosshair, its post-processing, muzzle flashes and glows (at the next start),
- * no upscaler; the others keep the picture widescreen. */
+ * and crosshair, its post-processing, foliage, muzzle flashes and glows (the last
+ * two at the next start), no upscaler; the others keep the picture widescreen. */
 static void post_apply(void);   /* below, with the post rows */
-static const int kPresetKeys = 17;
+static void foliage_apply(void) { rsx_draw_engine_set_cutout_mip0(s_ini["foliage"] == "ps2"); }
+static const int kPresetKeys = 18;
 static const struct { const char* name; const char* kv[kPresetKeys][2]; } kPresets[] = {
     { "original",    { { "fps_limit", "30" }, { "widescreen", "off" }, { "field_of_view", "87" }, { "weapon_fov", "87" }, { "hud_size", "1" },
                        { "crosshair_size", "1" }, { "scale", "100" }, { "anisotropic", "game" }, { "upscaler", "linear" }, { "temporal", "off" },
-                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "muzzle_flash", "ps3" },
-                       { "eye_lamp_glow", "ps3" }, { nullptr, nullptr } } },
+                       { "antialiasing", "mlaa" }, { "motion_blur", "100" }, { "film_grain", "100" }, { "glow", "100" }, { "foliage", "ps3" },
+                       { "muzzle_flash", "ps3" }, { "eye_lamp_glow", "ps3" }, { nullptr, nullptr } } },
     { "performance", { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "75" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
                        { "anisotropic", "game" }, { nullptr, nullptr } } },
     { "balanced",    { { "fps_limit", "60" }, { "widescreen", "on" }, { "scale", "100" }, { "upscaler", "fsr" }, { "sharpness", "0.2" },
@@ -761,6 +766,7 @@ static void set_preset(ppu_context* c) { attr_log("set_preset", c); if ((int32_t
     aspect_apply();
     aniso_apply();
     temporal_apply();
+    foliage_apply();
     s_deps_dirty = true; }
 /* The trophy notice's rows (trophy_notice.cpp): the card, and its sound while the card is on. */
 static void get_tnotice(ppu_context* c) { attr_log("get_tnotice", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_notices"] != "off"; }
@@ -769,6 +775,12 @@ static void set_tnotice(ppu_context* c) { attr_log("set_tnotice", c); if ((int32
 static void get_tsound(ppu_context* c) { attr_log("get_tsound", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["trophy_sound"] != "off"; }
 static void set_tsound(ppu_context* c) { attr_log("set_tsound", c); if ((int32_t)c->gpr[5] != 2 || !dep_on(PC_DEP_TROPHY_SOUND)) return;
     s_ini["trophy_sound"] = vm_base[(uint32_t)c->gpr[4]] ? "on" : "off"; ini_write(); notice_apply(); }
+/* ENHANCEMENT: PS2 Style keeps the bushes full. Their alpha test is strict
+ * (0xCC) and the smaller mips lose most leaves to it (patch 2121). */
+static void get_foliage(ppu_context* c) { attr_log("get_foliage", c); vm_base[(uint32_t)c->gpr[4]] = s_ini["foliage"] == "ps2"; }
+static void set_foliage(ppu_context* c) { attr_log("set_foliage", c); if ((int32_t)c->gpr[5] != 2) return;
+    s_ini["foliage"] = vm_base[(uint32_t)c->gpr[4]] ? "ps2" : "ps3"; ini_write(); foliage_apply(); }
+
 /* ENHANCEMENT: PS2 Style shows each picture of a muzzle flash for its 30 Hz
  * time at any frame rate (pc_flash_picture). The game steps to the next one
  * each time it draws the flash; this sets the one due after the flash's own
@@ -982,6 +994,7 @@ static void kz_pc_inject_attrs(ppu_context* ctx)
         { kSysClass, "HUDSize",               kFloatVtbl, get_hud_size, set_hud_size },
         { kSysClass, "HUDPosition",           kFloatVtbl, get_hud_pos, set_hud_pos },
         { kSysClass, "CrosshairSize",         kFloatVtbl, get_xhair,   set_xhair },
+        { kSysClass, "Foliage",               kBoolVtbl,  get_foliage, set_foliage },
         { kSysClass, "MuzzleFlash",           kBoolVtbl,  get_flash,   set_flash },
         { kSysClass, "EyeLampGlow",           kBoolVtbl,  get_eyes,    set_eyes },
         { kSysClass, "IntroMovie",            kBoolVtbl,  get_intro,   set_intro },
@@ -1117,10 +1130,11 @@ static std::string kz_lua(void)
     "  KZPCR(28, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.IntroMovie|true;false|$Conditions.On$;$Conditions.Off$', 'Opening Movie (on restart)'))\n"
     "  KZPCR(29, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophyNotices|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Notices'))\n"
     "  KZPCR(30, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.TrophySound|true;false|$Conditions.On$;$Conditions.Off$', 'Trophy Sound'))\n"
-    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|PS3 Style;PS2 Style', 'Muzzle Flash (on restart)'))\n"
-    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|PS3 Style;PS2 Style', 'Eye and Lamp Glow (on restart)'))\n"
+    "  KZPCR(31, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Foliage|false;true|PS3 Style;PS2 Style', 'Foliage'))\n"
+    "  KZPCR(32, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.MuzzleFlash|false;true|PS3 Style;PS2 Style', 'Muzzle Flash (on restart)'))\n"
+    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.EyeLampGlow|false;true|PS3 Style;PS2 Style', 'Eye and Lamp Glow (on restart)'))\n"
 #ifndef _WIN32   /* MangoHUD is a Linux Vulkan layer (under Proton: mangohud %command%) */
-    "  KZPCR(33, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
+    "  KZPCR(34, gMenu:AddAttributeEditHD(0, 0, 0, 0, p, 'PC settings.Overlay|false;true|Off;MangoHUD', 'Performance Overlay (on restart)'))\n"
 #endif
     "  KZPCDEP()\n"
     " end\n"

@@ -186,6 +186,11 @@
         {"label": "90%", "set": {"glow": "90"}},
         {"label": "100% (Original)", "set": {"glow": "100"}}
       ] },
+    {"id": "foliage", "label": "Foliage", "help": "PS2 Style keeps distant bushes full.", "group": "Picture", "defaults": {"foliage": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"foliage": "ps3"}},
+        {"label": "PS2 Style", "set": {"foliage": "ps2"}}
+      ] },
     {"id": "muzzle_flash", "label": "Muzzle Flash", "group": "Picture", "defaults": {"muzzle_flash": "ps3"},
       "choices": [
         {"label": "PS3 Style", "set": {"muzzle_flash": "ps3"}},

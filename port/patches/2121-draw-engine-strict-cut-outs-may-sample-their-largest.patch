@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mark P <95424852+MarkPremier@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:00:00 +1100
+Subject: [PATCH] draw engine: strict cut-outs may sample their largest mip
+
+Killzone HD's bushes keep only alpha above 0xCC (GREATER). The smaller mips
+average each leaf with the gaps around it, so at a distance most leaves fail
+the test and the bushes thin out; the PS2 game's stay full.
+rsx_draw_engine_set_cutout_mip0(1) makes draws with a cut-off above one half
+sample the largest level. Off by default: the title's own mips. Test:
+test_rsx_draw_engine's "strict cut-outs on the largest mip".
+---
+diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
+index 681145a..d38a1b7 100644
+--- a/libs/video/rsx_draw_engine.c
++++ b/libs/video/rsx_draw_engine.c
+@@ -2291,6 +2291,22 @@ static void eng_decode_sampler(u32 filter, u32 wrap, u32 control0,
+     if (out->max_lod < out->min_lod) out->max_lod = out->min_lod;
+ }
+ 
++/* rsx_draw_engine_set_cutout_mip0. A strict cut-out keeps only alpha above
++ * one half (GREATER or GEQUAL). Smaller mips average a leaf's alpha with the
++ * gaps around it, so most of the leaf then fails the test. */
++static volatile int s_cutout_mip0;
++void rsx_draw_engine_set_cutout_mip0(int on) { s_cutout_mip0 = on != 0; }
++
++static int eng_strict_cutout(void)
++{
++    if (!s_cutout_mip0 || !rsx_dsp_reg(&g.rsx, M_ALPHA_TEST_ENABLE)) return 0;
++    const u32 func = rsx_dsp_reg(&g.rsx, M_ALPHA_FUNC) & 0xFu;
++    if (func != 4u && func != 6u) return 0;
++    rsx_dsp_surface sf;
++    rsx_dsp_get_surface(&g.rsx, &sf);
++    return rsx_fp_alpha_ref(rsx_dsp_reg(&g.rsx, M_ALPHA_REF), sf.color_format) > 0.5f;
++}
++
+ /* Test-only accounting for the pure register decode, with an uncached oracle.
+  * This seam is absent from normal builds. */
+ #ifdef RSX_DRAW_ENGINE_TEXTURE_DECODE_TEST
+@@ -3433,6 +3449,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+                               rsx_be_sampler_desc samplers[RSX_BE_MAX_TEXTURES])
+ {
+     u32 mask = 0;
++    const int strict_cutout = eng_strict_cutout();
+     u32 feedback[RSX_BE_MAX_COLOR_TARGETS] = {0};
+     eng_pass_note(target_slots, n_targets);
+     for (u32 u = 0; u < RSX_BE_MAX_TEXTURES; u++) {
+@@ -3444,6 +3461,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+         if (!t.enabled || !((tex_used >> u) & 1u)) continue;
+         mask |= 1u << u;
+         eng_decode_sampler(t.filter, t.wrap, t.control0, &samplers[u]);
++        if (strict_cutout) samplers[u].max_lod = samplers[u].min_lod;
+         samplers[u].border = eng_border_class(t.format, t.border_color);
+ 
+         int sampled = -1, own = 0, surface_at = -1;
+diff --git a/libs/video/rsx_draw_engine.h b/libs/video/rsx_draw_engine.h
+index 93d73ed..546515d 100644
+--- a/libs/video/rsx_draw_engine.h
++++ b/libs/video/rsx_draw_engine.h
+@@ -521,6 +521,11 @@ u64  rsx_stall_now_ns(void);
+  * least this long; 0 (the default) logs none. */
+ extern u64 rsx_stall_wait_log_ns;
+ 
++/* 1: draws whose alpha test keeps only alpha above one half sample their
++ * textures' largest level, so distant leaves keep their coverage. 0 (the
++ * default): the title's own mips. Any thread; applies from the next draw. */
++void rsx_draw_engine_set_cutout_mip0(int on);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/libs/video/tests/test_rsx_draw_engine.c b/libs/video/tests/test_rsx_draw_engine.c
+index c963d19..f394af1 100644
+--- a/libs/video/tests/test_rsx_draw_engine.c
++++ b/libs/video/tests/test_rsx_draw_engine.c
+@@ -217,10 +217,12 @@ static void stub_bind_vs(void* u, const void* d, u32 n)
+ }
+ static void stub_bind_ps(void* u, const void* d, u32 n) { (void)u; (void)d; (void)n; }
+ 
++static float g_bound_max_lod;   /* unit 0, the last draw */
+ static void stub_bind_textures(void* u, const u32* tex,
+                                const rsx_be_sampler_desc* smp, u32 mask)
+ {
+-    (void)u; (void)smp;
++    (void)u;
++    g_bound_max_lod = smp[0].max_lod;
+     memcpy(stub.bound_tex, tex, sizeof stub.bound_tex);
+     stub.bound_mask = mask;
+ }
+@@ -854,6 +856,34 @@ static void test_texture_hook_on_change(void)
+     rsx_texture_seen_hook = NULL;
+ }
+ 
++/* rsx_draw_engine_set_cutout_mip0: only a test that keeps alpha above one
++ * half loses its smaller mips, and only while it is asked for. */
++static float cutout_lod(int on, u32 enable, u32 func, u32 ref)
++{
++    rsx_draw_engine_set_cutout_mip0(on);
++    m(0x0304, enable); m(0x0308, func); m(0x030C, ref);
++    g_bound_max_lod = -1.0f;
++    draw_triangle();
++    return g_bound_max_lod;
++}
++
++static void test_cutout_mip0(void)
++{
++    printf("-- strict cut-outs on the largest mip\n");
++    engine_up();
++    bind_big_texture();
++    m(M_TEX_UNIT + 0x0C, 0x80000000u | (4u << 15));   /* levels 0 to 4 */
++    m(M_TEX_UNIT + 0x14, (2u << 24) | (6u << 16));    /* trilinear */
++    CHECK(cutout_lod(0, 1, 4, 0xCC) == 4.0f, "off: the title's mips");
++    CHECK(cutout_lod(1, 1, 4, 0xCC) == 0.0f, "GREATER 0xCC: the largest level");
++    CHECK(cutout_lod(1, 1, 0x0206, 0xCC) == 0.0f, "GEQUAL as a GL enum too");
++    CHECK(cutout_lod(1, 1, 4, 0x7E) == 4.0f, "a cut-off below one half keeps its mips");
++    CHECK(cutout_lod(1, 1, 1, 0xCC) == 4.0f, "so does LESS");
++    CHECK(cutout_lod(1, 0, 4, 0xCC) == 4.0f, "and a draw with no alpha test");
++    rsx_draw_engine_set_cutout_mip0(0);
++    engine_down();
++}
++
+ /* ---- 4. the pipeline key ------------------------------------------------- */
+ 
+ /* A block-compressed volume (dimension 3, DXT) goes up slice by slice as a
+@@ -3097,6 +3127,7 @@ int main(int argc, char** argv)
+     test_texture_lookup_memo();
+     test_texture_sparse_rehash();
+     test_texture_hook_on_change();
++    test_cutout_mip0();
+     test_compressed_volume();
+     test_pipeline_key();
+     test_restart_expansion();
