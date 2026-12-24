@@ -1,8 +1,7 @@
 /*
  * ENHANCEMENT: PS2 Style fog. A level has boxes that say how far the view goes, where the fog starts and ends and how
  * thick it gets. They are the same in the European PS2 game and the HD one, but for level 2's Shaft: there the PS2 has
- * full fog at 48 m and a view of 58 m, the HD game both at 65 m. (The American PS2 game also has other fog in level 5's
- * Fields 2 and level 6's Firebase; the HD game follows the European one, so these stay.)
+ * full fog at 48 m and a view of 58 m, the HD game both at 65 m.
  */
 #ifndef KZ_FOG_PATCHES_H
 #define KZ_FOG_PATCHES_H
