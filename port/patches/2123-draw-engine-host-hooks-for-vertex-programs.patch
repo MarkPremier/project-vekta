@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mark P <95424852+MarkPremier@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 12:00:00 +0000
+Subject: [PATCH] draw engine: host hooks for vertex programs
+
+Symptom: a host program that wants to change a title's vertex programs has to
+change every copy in the title's data. Killzone HD has its mirrored view
+direction 788 times in 111 files, and about 100 programs that need a few
+instructions more, which moves everything after them in the file.
+
+Fix: rsx_dispatch_set_vp_hooks (rsx_dispatch.h). `upload` sees each
+instruction as the title uploads it and may change or mark it. `draw` may give
+a draw whose program has a marked instruction another program. The input
+layout and the cache key come from the program that runs, so the hooks may come
+and go while the title runs; a change counts from the next upload. NULL (the default) means no hooks: nothing
+changes.
+
+Kept here, not proposed upstream: it exists for the port's Reflections option
+(port/kz1hd/shine.h).
+Test: tools/tests/test_shine.sh.
+---
+diff --git a/libs/video/rsx_dispatch.c b/libs/video/rsx_dispatch.c
+index a7ef902..9558aa1 100644
+--- a/libs/video/rsx_dispatch.c
++++ b/libs/video/rsx_dispatch.c
+@@ -311,6 +311,25 @@ static void vtx_const_fold(rsx_dispatch* rsx, u32 m, u32 arg)
+     }
+ }
+ 
++static const rsx_dsp_vp_hooks* volatile s_vp_hooks;
++void rsx_dispatch_set_vp_hooks(const rsx_dsp_vp_hooks* hooks) { s_vp_hooks = hooks; }
++
++const u32* rsx_dsp_vp_hooked(const rsx_dispatch* rsx, u32 start, u32* instrs)
++{
++    static u32 out[RSX_DSP_VP_WORDS];   /* the draw thread's */
++    const u32* const own = rsx->vp + start * 4;
++    const rsx_dsp_vp_hooks* const hooks = rsx->vp_hooks;
++    if (!hooks) return own;
++    for (u32 i = start; i < start + *instrs; i++)
++        if (rsx->vp_marked[i]) {
++            const u32 n = hooks->draw(own, *instrs, out, RSX_DSP_VP_INSTR);
++            if (!n) return own;
++            *instrs = n;
++            return out;
++        }
++    return own;
++}
++
+ void rsx_dispatch_method(rsx_dispatch* rsx, u32 method, u32 arg)
+ {
+     method &= 0xFFFFC;
+@@ -361,8 +380,14 @@ void rsx_dispatch_method(rsx_dispatch* rsx, u32 method, u32 arg)
+         const u32 pos = *load * 4 + lane;
+         if (pos < RSX_DSP_VP_WORDS)
+             rsx->vp[pos] = arg;
+-        if (lane == 3)
++        if (lane == 3) {
++            if (pos < RSX_DSP_VP_WORDS) {
++                const rsx_dsp_vp_hooks* const hooks = s_vp_hooks;
++                rsx->vp_hooks = hooks;
++                rsx->vp_marked[*load] = hooks ? (u8)(hooks->upload(&rsx->vp[pos - 3]) != 0) : 0;
++            }
+             (*load)++;
++        }
+         return;
+     }
+ 
+diff --git a/libs/video/rsx_dispatch.h b/libs/video/rsx_dispatch.h
+index c4e4d84..9380be0 100644
+--- a/libs/video/rsx_dispatch.h
++++ b/libs/video/rsx_dispatch.h
+@@ -121,6 +121,8 @@ typedef struct rsx_dispatch_sink {
+ struct rsx_dispatch {
+     u32 regs[RSX_DSP_NUM_REGS];       /* register file: regs[method >> 2]   */
+     u32 vp[RSX_DSP_VP_WORDS];         /* transform (vertex) program words   */
++    u8  vp_marked[RSX_DSP_VP_INSTR];  /* rsx_dsp_vp_hooks.upload said so    */
++    const struct rsx_dsp_vp_hooks* vp_hooks; /* the hooks at the last upload */
+     u32 constants[RSX_DSP_NUM_CONSTANTS][4]; /* vec4 f32 bit patterns       */
+ 
+     rsx_dispatch_sink sink;
+@@ -310,6 +312,27 @@ u32 rsx_dsp_fragment_program(const rsx_dispatch* rsx, u32* location);
+ /* SHADER_CONTROL raw word (register count, fp16-output flag, ...) */
+ u32 rsx_dsp_shader_control(const rsx_dispatch* rsx);
+ 
++/* Host hooks for vertex programs; NULL (the default): the title's own.
++ *
++ * upload: the four words of each instruction as the title has uploaded it. It
++ * may change them, and returns 1 to mark the instruction. It runs for every
++ * instruction of every upload, so it must be quick.
++ *
++ * draw: a draw uses a program with a marked instruction. It writes another
++ * program to `out` (room for `cap` instructions, 4 words each) and returns its
++ * number of instructions, or 0 for the program as it is.
++ *
++ * Any thread may set them. They count from the next upload, never within a
++ * draw. */
++typedef struct rsx_dsp_vp_hooks {
++    int (*upload)(u32 words[4]);
++    u32 (*draw)(const u32* program, u32 instrs, u32* out, u32 cap);
++} rsx_dsp_vp_hooks;
++void rsx_dispatch_set_vp_hooks(const rsx_dsp_vp_hooks* hooks);
++
++/* The program at `start` as a draw runs it: the title's, or draw's. */
++const u32* rsx_dsp_vp_hooked(const rsx_dispatch* rsx, u32 start, u32* instrs);
++
+ /* Transform program execution start slot (VP_START_FROM_ID) */
+ u32 rsx_dsp_vp_start(const rsx_dispatch* rsx);
+ 
+diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
+index d38a1b7..7067685 100644
+--- a/libs/video/rsx_draw_engine.c
++++ b/libs/video/rsx_draw_engine.c
+@@ -2439,6 +2439,7 @@ static int eng_guest_programs(const u8** out_vp, u32* out_vp_instrs,
+         vp_uc = (const u8*)(g.rsx.vp + start * 4);
+         vp_instrs = rsx_vp_program_size_instrs(
+             vp_uc, (RSX_DSP_VP_INSTR - start) * 16u);
++        vp_uc = (const u8*)rsx_dsp_vp_hooked(&g.rsx, start, &vp_instrs);
+     }
+ 
+     /* A zero SET_SHADER_PROGRAM is "none", not "the program at offset 0": the

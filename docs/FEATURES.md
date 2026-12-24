@@ -64,10 +64,11 @@ are off by default; display and input improvements may be on.
 | Button prompts and the Controls picture follow the device (keyboard and mouse, Xbox, PlayStation, Nintendo) | auto | |
 | Sound output: stereo, 5.1, 7.1 | stereo | `speakers` |
 | Language: system, English (US, UK), French, Spanish | system | `language`; system follows the PC's language, also to the European edition's German, Italian and Dutch |
-| Effects Style | PS3 Style | Sets Foliage, Muzzle Flash and Eye and Lamp Glow together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start. |
+| Effects Style | PS3 Style | Sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections together, to PS3 or PS2 Style; Custom when they differ. Muzzle Flash and Eye and Lamp Glow follow at the next start. |
 | Foliage | PS3 Style | `foliage = ps2`: distant bushes keep their leaves, as on the PS2; applies at once (ps3recomp patch 2121; Level 1 and Level 3's park, 2026-12-22) |
 | Muzzle Flash | PS3 Style | `muzzle_flash = ps2` makes the PS2 game's flashes from the HD data, in memory, gives tracers their 30 Hz length at any rate, and brings back the sparks of bullets on barbed wire. See [BUILDING.md](BUILDING.md) for the weapons it covers. |
 | Eye and Lamp Glow | PS3 Style | `eye_lamp_glow = ps2` lets the glow of the Helghast's eyes, lamps and signs fade as it turns away from the camera, as in the PS2 game; from the next start. See [BUILDING.md](BUILDING.md). |
+| Reflections | PS3 Style | `reflections = ps2` puts the shine of metal, plastic and glass where the PS2 game has it; the HD game has one kind upside down and mirrored, and the other the same all over a surface. It applies at once. See [BUILDING.md](BUILDING.md). |
 | Skip the opening movie (the logos stay) | off | `intro = off`, `KZ_SKIP_INTRO=1` |
 | Statistics overlay (MangoHUD, Linux) | off | `overlay = mangohud`, `KZ_MANGOHUD=1` |
 | Quit Game in the Options sub-menu; closing the window waits for a save in progress | on | |

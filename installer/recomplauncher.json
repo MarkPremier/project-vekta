@@ -197,6 +197,11 @@
         {"label": "PS3 Style", "set": {"eye_lamp_glow": "ps3"}},
         {"label": "PS2 Style", "set": {"eye_lamp_glow": "ps2"}}
       ] },
+    {"id": "reflections", "label": "Reflections", "help": "PS2 Style puts the shine of metal, plastic and glass where the PS2 game has it.", "group": "Picture", "defaults": {"reflections": "ps3"},
+      "choices": [
+        {"label": "PS3 Style", "set": {"reflections": "ps3"}},
+        {"label": "PS2 Style", "set": {"reflections": "ps2"}}
+      ] },
     {"id": "anisotropic", "label": "Anisotropic Filtering", "group": "Picture", "defaults": {"anisotropic": "game"},
       "choices": [
         {"label": "Original", "set": {"anisotropic": "game"}},
