@@ -54,7 +54,7 @@
 #include "view_aspect.h" /* the aspect setting */
 #include "lua_states.h"  /* the Lua states given the PC script */
 #include "debug_give.h"  /* KZ_DEBUG_GIVE */
-#include "flash_view.h"  /* PS2 Style muzzle flashes, glows and fog */
+#include "flash_view.h"  /* PS2 Style muzzle flashes and glows */
 #include "shine.h"       /* PS2 Style reflections */
 #include "edition.h"     /* KZ_GA: guest addresses in this build's edition */
 #include "menu_box.h"    /* the list box the mouse drives */
@@ -99,7 +99,6 @@ static int   s_invert;
 static std::map<std::string, std::string> s_ini;
 static std::atomic<bool> s_ps2_flash{false};   /* the style this session started with; PS3 Style when the flashes failed */
 static std::atomic<bool> s_ps2_glow{false};    /* the same for the glow of eyes and lamps */
-static std::atomic<bool> s_ps2_fog{false};     /* and for the fog, which goes with Effects Style */
 static void ini_read(void)
 {
     s_ini.clear();
@@ -336,8 +335,7 @@ extern "C" void kz_view_update(void)
 }
 
 /* ENHANCEMENT: Effects Style sets the PS3 or PS2 Style rows together. Its value is theirs, so it has no key of its own:
- * 1 all PS3 Style, 2 all PS2 Style, 0 Custom: they differ. In PS2 Style level 2's Shaft gets the PS2's fog too
- * (fog_patches.h; at the next start). */
+ * 1 all PS3 Style, 2 all PS2 Style, 0 Custom: they differ. */
 static const char* const kStyleKeys[] = { "foliage", "muzzle_flash", "eye_lamp_glow", "reflections" };
 static int effects_style(void)
 {
@@ -405,8 +403,7 @@ extern "C" void kz_pc_settings_env(void)
     shine_apply();
     s_ps2_flash = s_ini["muzzle_flash"] == "ps2";
     s_ps2_glow = s_ini["eye_lamp_glow"] == "ps2";
-    s_ps2_fog = effects_style() == 2;
-    kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr, s_ps2_fog ? &s_ps2_fog : nullptr);
+    kz_flash_view_install(s_ps2_flash ? &s_ps2_flash : nullptr, s_ps2_glow ? &s_ps2_glow : nullptr);
     if (s_ini["intro"] == "off") setenv("KZ_SKIP_INTRO", "1", 0);   /* sail.cpp */
     notice_apply();
     { const std::string& a = s_ini["anisotropic"];

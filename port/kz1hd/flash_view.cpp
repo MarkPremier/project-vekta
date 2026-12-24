@@ -1,13 +1,12 @@
-/* flash_view.h: the archive with PS2 Style's flashes, glows and fog, behind ps3recomp patch 4025's hook. */
+/* flash_view.h: the archive with PS2 Style's flashes and glows, behind ps3recomp patch 4025's hook. */
 #include "flash_view.h"
 #include <mutex>
 #include "flash_core.h"
-#include "fog_patches.h"
 #include "glow_patches.h"
 #include "impact_patches.h"
 #include "ppu_fs_view.h"
 
-static std::atomic<bool>*s_flashes, *s_glows, *s_fog;
+static std::atomic<bool>*s_flashes, *s_glows;
 static FlashArchive s_archive;
 static ppu_fs_view s_view;
 
@@ -43,16 +42,14 @@ static const ppu_fs_view* archive_view(const char* guest_path, const char* host_
         /* with the flashes, but on its own: a file it does not know costs only these sparks */
         std::atomic<bool> sparks{ true };
         make(f, s_flashes ? &sparks : nullptr, "barbed wire sparks", kz_impact_patches);
-        make(f, s_fog, "fog", kz_fog_patches);
         if (f) fclose(f);
     });
     return s_view.read ? &s_view : nullptr;
 }
 
-void kz_flash_view_install(std::atomic<bool>* flashes, std::atomic<bool>* glows, std::atomic<bool>* fog)
+void kz_flash_view_install(std::atomic<bool>* flashes, std::atomic<bool>* glows)
 {
     s_flashes = flashes;
     s_glows = glows;
-    s_fog = fog;
-    if (flashes || glows || fog) ppu_fs_set_view_hook(archive_view);
+    if (flashes || glows) ppu_fs_set_view_hook(archive_view);
 }

@@ -48,8 +48,7 @@ program and folder that build it. Until a release that calls itself playable
   `tools/perf/soak.sh` samples them, with the CPU temperature and an optional thermal stop (`SOAK_TMAX`)
   ([docs/dev/measuring.md](docs/dev/measuring.md)).
 - Options > PC > Effects Style sets Foliage, Muzzle Flash, Eye and Lamp Glow and Reflections to PS3 Style or PS2 Style
-  together, and shows Custom when they differ. With all of them in PS2 Style, level 2's Shaft also has the thicker fog
-  of the PS2 game from the next start.
+  together, and shows Custom when they differ.
 - Options > PC > Foliage: PS2 Style keeps distant bushes as full as the PS2 game's. PS3 Style (default) is the PS3
   game's own look, where most of their leaves disappear at a distance. It applies at once.
 - Options > PC > Muzzle Flash offers PS3 Style (default) and PS2 Style, from the next start. The latter gives the

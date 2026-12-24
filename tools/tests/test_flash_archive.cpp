@@ -4,7 +4,6 @@
 #include "flash_core.h"
 #include "glow_patches.h"
 #include "impact_patches.h"
-#include "fog_patches.h"
 
 static int fails;
 #define EXPECT(c, what) do { if (c) printf("ok   %s\n", what); else { fprintf(stderr, "FAIL: %s\n", what); fails++; } } while (0)
@@ -153,9 +152,6 @@ int main(int, char** argv)
         what.clear();
         try { kz_impact_patches(a, f); } catch (const std::exception& x) { what = x.what(); }
         EXPECT(what == "the entry is missing", "the spark patch refuses an archive without its file");
-        what.clear();
-        try { kz_fog_patches(a, f); } catch (const std::exception& x) { what = x.what(); }
-        EXPECT(what == "the entry is missing", "the fog patch refuses an archive without its file");
         fclose(f);
     }
     {   /* fields of a piece known by its hash; the piece is made up */
