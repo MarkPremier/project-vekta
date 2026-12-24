@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and runs test_flash_archive.cpp against port/kz1hd/flash_archive.h, flash_fields.h and flash_core.h.
+# Builds and runs test_flash_archive.cpp against port/kz1hd/flash_archive.h, flash_fields.h, flash_core.h and the
+# *_patches.h.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT

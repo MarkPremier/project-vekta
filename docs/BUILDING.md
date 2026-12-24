@@ -171,7 +171,8 @@ files it writes (`kz1hd_pc.ini`, `kz1hd_keys.ini`, saves under `gamedata/`) are 
 
 **Options > PC > Effects Style** sets the four options below together, to PS3 Style or PS2 Style, and shows Custom when
 they differ. Foliage and Reflections follow at once, the other two from the next start. It has no key of its own in
-`kz1hd_pc.ini`.
+`kz1hd_pc.ini`. With all four in PS2 Style, level 2's Shaft also has the PS2's fog from the next start, full at 48 m and
+not 65; the other levels have the same fog in the HD game as in the (European) PS2 game.
 
 **Options > PC > Foliage** defaults to PS3 Style. PS2 Style samples the full-size texture for cut-outs with a strict
 alpha test, so distant bushes keep their leaves, at the cost of a little more shimmer in motion. It applies at once
